@@ -26,6 +26,7 @@ flows through the **real** VAD → STT → intent path. It is never a real micro
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import time
@@ -45,6 +46,7 @@ from livedesk.adapters.tts.base import StreamingTTSAdapter
 from livedesk.core.buffers import LatestFrameBuffer
 from livedesk.core.clock import Clock, MonotonicClock
 from livedesk.core.coordinator import Coordinator, Loop, RunOutcome
+from livedesk.core.echo import DuplexMode, EchoGuard
 from livedesk.core.events import EventBus, EventKind
 from livedesk.core.intent import IntentManager
 from livedesk.core.metrics import MetricsRegistry
@@ -106,6 +108,10 @@ class RuntimeConfig:
     # Spoken status prompts (approval needed, done, e-stop). None = no announce loop,
     # which is what the benchmark uses.
     tts: StreamingTTSAdapter | None = None
+    # Microphone + spoken prompts: how the agent's own voice is handled (D-035).
+    # "half": speech starting over a prompt is ignored (safe with speakers).
+    # "full": barge-in on prompts; needs headphones or OS echo cancellation.
+    duplex: DuplexMode = "half"
     mock_seed: int = 11
 
 
@@ -169,6 +175,7 @@ class Runtime:
         self.listen: ListenLoop | None = None
         self.microphone: MicrophoneSource | None = None
         self.vad: VAD | None = None
+        self.echo: EchoGuard | None = None
         self.perms = PermissionManager()
         self._stop_when: Callable[[], str | None] | None = None
         self._extra_loops: list[Loop] = []
@@ -208,6 +215,9 @@ class Runtime:
     async def build(self) -> None:
         cfg = self.cfg
         self.surface = await self._make_surface()
+        prepare = getattr(self.cfg.tts, "prepare", None)
+        if prepare is not None:
+            await prepare()  # load the voice now, not on the first prompt
         self.model = self._make_model()
         if cfg.architecture == "sequential":
             self._build_sequential()
@@ -310,9 +320,12 @@ class Runtime:
                 final_latency_s=cfg.stt_final_latency_s,
             )  # fmt: skip
         self.vad = make_vad(cfg.vad, microphone=cfg.mic)
+        if cfg.mic and cfg.tts is not None:
+            self.echo = EchoGuard(self.clock, self.bus, mode=cfg.duplex)
         self.listen = ListenLoop(
-            audio, self.vad, stt, self.intent, audio_writer, self.bus, self.metrics
-        )
+            audio, self.vad, stt, self.intent, audio_writer, self.bus, self.metrics,
+            echo=self.echo,
+        )  # fmt: skip
         return self.listen
 
     def _poke(self, *, expect_change: bool = False) -> None:
@@ -325,6 +338,12 @@ class Runtime:
     async def _close_surface(self) -> None:
         if self.surface is not None:
             await self.surface.close()
+        close_tts = getattr(self.cfg.tts, "close", None)
+        if close_tts is not None:
+            with contextlib.suppress(Exception):
+                await close_tts()
+        if self.echo is not None:
+            self.echo.close()
         self.audit.close()
 
     def add_loop(self, loop: Loop) -> None:

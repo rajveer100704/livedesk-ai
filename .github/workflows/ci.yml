@@ -40,7 +40,7 @@ jobs:
       - name: Default test suite (unit + integration)
         run: uv run pytest
       - name: ShellCheck
-        run: shellcheck scripts/setup_browser.sh scripts/setup_audio.sh
+        run: shellcheck scripts/setup_browser.sh scripts/setup_audio.sh scripts/setup_tts.sh
       - name: Build sdist and wheel
         run: uv build
 

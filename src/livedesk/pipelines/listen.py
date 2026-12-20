@@ -10,6 +10,10 @@ Two child tasks, owned by a TaskGroup so that cancelling the loop cancels both:
 * **transcripts:** turns STT partials and finals into ``intent.partial`` and
   ``intent.final``.
 
+With an :class:`~livedesk.core.echo.EchoGuard` (spoken prompts on, D-035), an
+utterance starting while the agent speaks is ignored entirely in half duplex. In both
+modes, partials and finals that echo a recent prompt are discarded, never committed.
+
 End of the audio stream ends the pump. The loop then closes STT, drains the
 remaining transcripts and returns.
 """
@@ -23,6 +27,7 @@ from livedesk.adapters.audio.base import AudioCaptureAdapter
 from livedesk.adapters.audio.vad import VAD, VadEventKind
 from livedesk.adapters.stt.base import StreamingSTTAdapter, TranscriptKind
 from livedesk.core.cells import Writer
+from livedesk.core.echo import EchoGuard
 from livedesk.core.events import EventBus, EventKind
 from livedesk.core.intent import IntentManager
 from livedesk.core.metrics import MetricsRegistry
@@ -41,6 +46,8 @@ class ListenLoop:
         state: Writer[AudioState],
         bus: EventBus,
         metrics: MetricsRegistry,
+        *,
+        echo: EchoGuard | None = None,
     ) -> None:
         self._audio = audio
         self._vad = vad
@@ -49,6 +56,8 @@ class ListenLoop:
         self._state = state
         self._bus = bus
         self._metrics = metrics
+        self._echo = echo
+        self._muted = False  # the current utterance started over the agent's own voice
 
     def report_overflow(self, dropped_seq: int) -> None:
         self._metrics.counter("listen.audio.overflows").inc()
@@ -75,22 +84,34 @@ class ListenLoop:
             chunks.inc()
             for ev in self._vad.process(chunk):
                 if ev.kind is VadEventKind.START:
+                    if self._echo is not None and self._echo.suppress_start(ev.t_ns):
+                        self._muted = True
+                        self._metrics.counter("listen.echo.suppressed_starts").inc()
+                        continue
                     self._intent.speech_started(vad_start_ns=ev.t_ns)
                     self._state.update(lambda s: replace(s, speech=True))
+                elif self._muted:
+                    self._muted = False
                 else:
                     self._intent.speech_ended(vad_end_ns=ev.t_ns)
                     self._state.update(lambda s: replace(s, speech=False))
                     await self._stt.end_utterance()
-            await self._stt.send(chunk, speech=self._vad.in_speech)
+            await self._stt.send(chunk, speech=self._vad.in_speech and not self._muted)
             self._intent.tick()
             self._state.update(lambda s: replace(s, chunks=s.chunks + 1))
-        if self._vad.in_speech:  # stream ended mid-utterance
+        if self._vad.in_speech and not self._muted:  # stream ended mid-utterance
             self._intent.speech_ended()
             await self._stt.end_utterance()
 
     async def _transcripts(self) -> None:
         async for ev in self._stt.events():
+            echo = self._echo is not None and self._echo.is_echo(ev.text)
+            if echo:
+                self._metrics.counter("listen.echo.rejected").inc()
             if ev.kind is TranscriptKind.PARTIAL:
-                self._intent.partial(ev.text)
+                if not echo:
+                    self._intent.partial(ev.text)
+            elif echo:
+                self._intent.discard(ev.text, reason="echo")
             else:
                 self._intent.final(ev.text)

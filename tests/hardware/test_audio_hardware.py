@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import os
 import time
 
@@ -21,6 +22,7 @@ from livedesk.adapters.audio.base import AudioDeviceUnavailableError
 from livedesk.adapters.audio.devices import AudioCaptureConfig, AudioDeviceManager
 from livedesk.adapters.audio.microphone import MicrophoneSource
 from livedesk.adapters.audio.output import AudioOutput, AudioOutputConfig
+from livedesk.adapters.tts.piper import default_voice_path
 from livedesk.core.clock import MonotonicClock
 
 pytestmark = pytest.mark.hardware
@@ -75,3 +77,59 @@ async def test_real_microphone_delivers_continuous_timestamped_audio() -> None:
     starts = [c.t_start_ns for c in chunks if c]
     assert starts == sorted(starts) and len(set(starts)) == len(starts)
     assert src.metrics.overflows == 0 and src.metrics.errors == 0
+
+
+_PIPER = pytest.mark.skipif(
+    importlib.util.find_spec("piper_tts") is None or not default_voice_path().exists(),
+    reason="Piper (GPL, user-installed via scripts/setup_tts.sh) or its voice is not present",
+)
+
+
+@_PIPER
+@pytest.mark.asyncio
+async def test_piper_prompt_reaches_the_real_output_and_barge_in_is_fast() -> None:
+    """Real Piper voice → AudioOutput → the real speaker device, at volume 0 (silent)."""
+    from livedesk.adapters.tts.piper import PiperSynthesizer, PiperTTS
+    from livedesk.core.metrics import MetricsRegistry
+
+    clock = MonotonicClock()
+    metrics = MetricsRegistry(clock)
+    out = AudioOutput(AudioOutputConfig(sample_rate=22_050, volume=0.0), manager=_manager())
+    tts = PiperTTS(PiperSynthesizer(), out, clock=clock, metrics=metrics)
+    try:
+        await tts.prepare()
+        t = time.perf_counter()
+        await tts.speak("Done.")
+        assert out.played >= 1 and tts.spoken == ["Done."]
+        assert time.perf_counter() - t < 3.0
+        task = asyncio.create_task(tts.speak("Approval needed. Click delete all files. Now."))
+        await asyncio.sleep(0.8)
+        c = time.perf_counter()
+        task.cancel("barge-in")
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        cancel_ms = 1000 * (time.perf_counter() - c)
+        first = metrics.latency("tts.first_audio").summary()
+        print(
+            f"\ntext→first audio p50 {first.p50_ms:.0f} ms; cancel returned in {cancel_ms:.0f} ms"
+        )
+        assert cancel_ms < 250
+    finally:
+        await tts.close()
+
+
+@pytest.mark.skipif(
+    os.environ.get("LIVEDESK_ALLOW_SPEAKER") != "1",
+    reason="audible: set LIVEDESK_ALLOW_SPEAKER=1 to hear a spoken prompt",
+)
+@_PIPER
+@pytest.mark.asyncio
+async def test_piper_prompt_is_audible_on_the_real_speaker() -> None:
+    from livedesk.adapters.tts.piper import PiperSynthesizer, PiperTTS
+
+    tts = PiperTTS(PiperSynthesizer(), AudioOutput(manager=_manager()))
+    try:
+        await tts.speak("This is LiveDesk. If you can hear this, spoken prompts work.")
+        assert tts.spoken
+    finally:
+        await tts.close()

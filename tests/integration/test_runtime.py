@@ -124,8 +124,11 @@ async def test_9_dangerous_action_needs_approval(decision: str) -> None:
     assert clicked is (decision == "approve")
     requested = kinds(rt, EventKind.APPROVAL_REQUESTED)
     assert requested
-    # the announce loop told the user, through the TTS contract
-    assert f"Approval needed: {requested[0].data['action']}" in tts.spoken
+    # the announce loop told the user, through the TTS contract: what and where, no
+    # coordinates (D-035)
+    assert "Approval needed: click Delete all files" in tts.spoken
+    assert requested[0].data["spoken"] == "click Delete all files"
+    assert not any(ch.isdigit() for line in tts.spoken for ch in line)
 
 
 @pytest.mark.asyncio

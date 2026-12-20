@@ -34,6 +34,7 @@ class AnnounceLoop:
 
     def __init__(self, tts: StreamingTTSAdapter, bus: EventBus, *, max_queued: int = 8) -> None:
         self._tts = tts
+        self._bus = bus
         self._queue: deque[str] = deque(maxlen=max_queued)  # oldest dropped when full
         self._wake = asyncio.Event()
         self._speaking: asyncio.Task[None] | None = None
@@ -47,7 +48,8 @@ class AnnounceLoop:
                 self._speaking.cancel("barge-in")
             return
         if k is EventKind.APPROVAL_REQUESTED:
-            text = f"Approval needed: {ev.data.get('action', 'an action')}"
+            what = ev.data.get("spoken") or ev.data.get("action") or "an action"
+            text = f"Approval needed: {what}"
         elif k is EventKind.TASK_COMPLETED:
             text = "Done."
         elif k is EventKind.EMERGENCY_STOP:
@@ -65,9 +67,16 @@ class AnnounceLoop:
                 self._wake.clear()
                 while self._queue:
                     text = self._queue.popleft()
+                    # Published before any audio plays: the echo guard (D-035) must know
+                    # the prompt before the microphone can hear it.
+                    self._bus.publish(EventKind.TTS_STARTED, text=text)
                     self._speaking = asyncio.create_task(self._tts.speak(text), name="tts")
                     await asyncio.wait({self._speaking})
                     task, self._speaking = self._speaking, None
+                    self._bus.publish(
+                        EventKind.TTS_ENDED, text=text, cancelled=task.cancelled(),
+                        failed=not task.cancelled() and task.exception() is not None,
+                    )  # fmt: skip
                     if task.cancelled():
                         with contextlib.suppress(Exception):
                             await self._tts.cancel()
@@ -79,3 +88,4 @@ class AnnounceLoop:
             if self._speaking is not None:
                 self._speaking.cancel()
                 await asyncio.gather(self._speaking, return_exceptions=True)
+                self._bus.publish(EventKind.TTS_ENDED, cancelled=True, failed=False)

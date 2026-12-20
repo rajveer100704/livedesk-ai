@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
@@ -119,6 +120,27 @@ def describe(action: ModelAction) -> str:
     raise AssertionError(action)
 
 
+def spoken_description(action: ModelAction) -> str:
+    """What the approval prompt says aloud (D-035): no coordinates, and never typed
+    text, which may be personal (a speaker is heard by everyone in the room)."""
+    match action:
+        case Click(target=t):
+            return f"click {t}" if t else "click on the screen"
+        case TypeText():
+            return "type text"
+        case PressKey(key=k):
+            return f"press {k}"
+        case Scroll():
+            return "scroll"
+        case Navigate(url=u):
+            return f"open {urlsplit(u).hostname or 'a page'}"
+        case Wait():
+            return "wait"
+        case Done():
+            return "finish"
+    raise AssertionError(action)
+
+
 @dataclass(frozen=True, slots=True)
 class ActionProposal:
     action_id: str
@@ -138,6 +160,9 @@ class ActionProposal:
     @property
     def kind(self) -> str:
         return self.action.kind
+
+    def spoken(self) -> str:
+        return spoken_description(self.action)
 
     def describe(self) -> str:
         return describe(self.action)

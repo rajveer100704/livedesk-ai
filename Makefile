@@ -1,4 +1,4 @@
-.PHONY: sync sync-all setup-browser setup-audio setup-stt test-hardware test test-stress test-browser test-all lint format typecheck check demo bench
+.PHONY: sync sync-all setup-browser setup-audio setup-stt setup-tts test-hardware test test-stress test-browser test-all lint format typecheck check demo bench
 
 sync:
 	uv sync
@@ -17,6 +17,11 @@ setup-audio:
 setup-stt:
 	uv sync --inexact --extra stt
 	uv run --with pyarrow python scripts/fetch_stt_corpus.py
+
+# Optional spoken prompts: Piper TTS (GPL-3.0, installed into .venv only after you accept)
+# and a public-domain voice (~64 MB, ~/.cache/livedesk/voices).
+setup-tts:
+	scripts/setup_tts.sh
 
 test:
 	uv run pytest

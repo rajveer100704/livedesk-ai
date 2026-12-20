@@ -551,3 +551,51 @@ from noise-only lead-ins built into each clip):
 **Consequence:** the v0.1 synthetic scenarios (tone "speech", noise "cough") are only
 meaningful with the energy VAD, and they keep it. Coughs no longer pause the agent
 with Silero, which removes a v0.1 limitation on real audio.
+
+### D-035: Spoken prompts with Piper; half duplex by default; echo never becomes intent
+**Status:** accepted, implemented (v0.2, P5)
+
+**Decision:**
+* `adapters/tts/piper.py` speaks the announce loop's prompts through `AudioOutput`.
+  Synthesis runs sentence by sentence on one worker thread, with a per-sentence
+  timeout; cancelling flushes the device.
+* Prompts are cleaned and capped, and they say *what* without coordinates or typed
+  text (`spoken_description`).
+* With the microphone and spoken prompts both on, `core/echo.EchoGuard` applies two
+  defences:
+  1. **Duplex policy.** `half` (the default) ignores any utterance that starts while
+     a prompt plays or within 0.3 s after it. Its audio is not even buffered for STT.
+     `full` allows barge-in on prompts.
+  2. **Transcript echo filter**, in both modes. A partial or final that matches a
+     prompt from the last 6 s (≥ 0.8 by in-order words, or by character alignment)
+     is discarded: `IntentManager.discard` releases or resumes, never commits.
+     Single words are never treated as echo, so "stop", "yes" and "no" get through.
+
+**Licence:** Piper (`piper-tts`) is GPL-3.0-or-later. It is not declared, locked or
+installed by CI. `scripts/setup_tts.sh` installs it into the local `.venv` after the
+user accepts the licence. The voice, `en_US-ljspeech-medium`, comes from the
+public-domain LJ Speech dataset. It is pinned by revision and SHA-256 and kept in the
+user cache. Voices trained on non-commercial or all-rights-reserved data were rejected.
+
+**Evidence:**
+* Integration: `tests/integration/test_duplex_runtime.py` covers both modes with a
+  perfectly transcribed echo of the approval prompt. Nothing from the echo is
+  committed, nothing is clicked, and the user's "Stop." afterwards is committed.
+  Four mutations (filter off, suppression off, one-word guard off, muted audio sent
+  to STT) each fail a test.
+* `benchmarks/results/v0.2/echo/echo_eval.json`: real Piper speech, real `tiny.en`,
+  over a **simulated** acoustic path. Of 11 prompts per path, the filter caught:
+  * near the speaker: 10 (the miss: "Done." heard as "Don't.", one word);
+  * room reverb at 20 dB: 10 (the same miss);
+  * a distant speaker at 10 dB: 4. The 7 misses were garbled beyond recognition
+    ("a plable mule couch"), and each would have been committed.
+
+  False rejections: 0 of 242 reply/prompt pairs, and 0 of 73 LibriSpeech utterances.
+* Real speaker device at volume 0 (hardware test): first audio 68 ms after
+  `speak()`; barge-in returned 18 ms after cancel.
+
+**Why half by default:** no text filter can recognise echo that STT has turned into
+different words. Half duplex does not depend on transcription. `full` is for
+headphones or OS echo cancellation (e.g. PulseAudio `module-echo-cancel`).
+**Cost of half:** the user cannot interrupt a prompt by voice. Prompts are at most
+about 3 s; the stop button and e-stop still work.

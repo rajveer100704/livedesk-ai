@@ -133,6 +133,12 @@ async def _ui(args: argparse.Namespace) -> int:
         }  # fmt: skip
         print("microphone ON: speech is transcribed locally (faster-whisper "
               f"{args.stt_model}); audio stays in memory", flush=True)  # fmt: skip
+        if args.speak:
+            from livedesk.adapters.tts.piper import PiperSynthesizer, PiperTTS
+
+            extra["tts"] = PiperTTS(PiperSynthesizer())
+            extra["duplex"] = args.duplex
+            print(f"spoken prompts ON ({args.duplex} duplex)", flush=True)
         if args.model == "mock":
             print("note: --model mock is a rule-based planner (search for X, open "
                   "calendar/news, delete); it is not AI", flush=True)  # fmt: skip
@@ -146,6 +152,43 @@ async def _ui(args: argparse.Namespace) -> int:
     outcome = await task
     print(f"stopped: {outcome.stop_reason}")
     return 0 if outcome.ok else 1
+
+
+async def _tts_test(text: str, cancel_after: float | None) -> int:
+    import time
+
+    from livedesk.adapters.tts.piper import PiperSynthesizer, PiperTTS, clean_text
+    from livedesk.core.clock import MonotonicClock
+    from livedesk.core.metrics import MetricsRegistry
+
+    clock = MonotonicClock()
+    metrics = MetricsRegistry(clock)
+    tts = PiperTTS(PiperSynthesizer(), clock=clock, metrics=metrics)
+    try:
+        t = time.perf_counter()
+        await tts.prepare()
+        print(f"voice loaded in {time.perf_counter() - t:.2f} s")
+        print(f"speaking: {clean_text(text, 200)!r}")
+        t = time.perf_counter()
+        task = asyncio.create_task(tts.speak(text))
+        if cancel_after is not None:
+            await asyncio.sleep(cancel_after)
+            c = time.perf_counter()
+            task.cancel("barge-in")
+        try:
+            await task
+            print(f"finished in {time.perf_counter() - t:.2f} s")
+        except asyncio.CancelledError:
+            print(f"cancelled; returned {1000 * (time.perf_counter() - c):.0f} ms after cancel")
+        first = metrics.latency("tts.first_audio").summary().p50_ms
+        if first is not None:
+            print(f"text to first audio: {first:.0f} ms")
+    except RuntimeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        await tts.close()
+    return 0
 
 
 def _verify(args: argparse.Namespace) -> int:
@@ -189,6 +232,18 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--mic-device", help="input device id or name substring")
     u.add_argument("--stt-model", default="tiny.en", help="faster-whisper model")
     u.add_argument("--vad", choices=["auto", "energy", "silero"], default="auto")
+    u.add_argument(
+        "--speak",
+        action="store_true",
+        help="speak status prompts with local Piper TTS (scripts/setup_tts.sh)",
+    )
+    u.add_argument(
+        "--duplex",
+        choices=["half", "full"],
+        default="half",
+        help="with --mic --speak: 'full' allows barge-in on prompts; use it only "
+        "with headphones or OS echo cancellation (D-035)",
+    )
     common(u)
 
     b = sub.add_parser("bench", help="run the sequential-vs-concurrent benchmark")
@@ -213,7 +268,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="play the sample back on the default output afterwards")  # fmt: skip
 
     tt = sub.add_parser("transcribe-test", help="evaluate local STT (corpus WER or microphone)")
-    tt.add_argument("--model", default="base.en", help="faster-whisper model (e.g. tiny.en)")
+    tt.add_argument(
+        "--model",
+        default="tiny.en",
+        help="faster-whisper model (default tiny.en; base.en is more accurate, D-033)",
+    )
     tt.add_argument("--corpus", help="corpus directory with manifest.json")
     tt.add_argument("--limit", type=int, help="evaluate only the first N clips")
     tt.add_argument("--threads", type=int, default=2, help="engine CPU threads")
@@ -222,7 +281,15 @@ def main(argv: list[str] | None = None) -> int:
                     help="transcribe your own speech from the microphone instead")  # fmt: skip
     tt.add_argument("--yes", action="store_true", help="skip the microphone prompt")
 
+    ts = sub.add_parser("tts-test", help="speak a sentence with local Piper TTS (audible)")
+    ts.add_argument("text", nargs="?", default="Approval needed: click Delete all files.")
+    ts.add_argument("--cancel-after", type=float, metavar="SECONDS",
+                    help="cancel playback after this long (barge-in check)")  # fmt: skip
+
     args = p.parse_args(argv)
+    if args.cmd == "tts-test":
+        configure_logging("WARNING", sys.stderr)
+        return asyncio.run(_tts_test(args.text, args.cancel_after))
     if args.cmd == "verify-audit":
         return _verify(args)
     if args.cmd == "devices":

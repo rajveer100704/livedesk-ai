@@ -302,6 +302,21 @@ class IntentManager:
                 EventKind.INTENT_UNCHANGED, intent_version=st.committed_version, text=text
             )
 
+    def discard(self, text: str, *, reason: str) -> None:
+        """A final that was heard but did not come from the user (e.g. the agent's own
+        prompt picked up by the microphone, D-035). Never committed. Holds are released,
+        or the superseded task resumes, exactly as for a final that is only a filler.
+        """
+        st = self.state
+        self._bus.publish(
+            EventKind.TRANSCRIPT_DISCARDED,
+            intent_version=st.committed_version, text=text, reason=reason,
+        )  # fmt: skip
+        if st.superseding:
+            self._resume(reason=f"discarded_{reason}")
+        else:
+            self._release(st, (HoldReason.SPEECH,))
+
     def set_instruction(self, text: str) -> None:
         """Commit a typed instruction directly (UI or scenario), bypassing speech."""
         self._commit(text.strip(), is_stop=False, reason="typed")

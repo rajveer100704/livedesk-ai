@@ -24,8 +24,8 @@
 | P3.2 | P0 | `livedesk transcribe-test`; WER on a legally usable or generated corpus | done | eval | LibriSpeech 73 clips: `tiny.en` WER 11.5%, P50 865 ms; `base.en` 9.1%, 1670 ms (D-033) | — |
 | P4.1 | P0 | Context manager with token budget; prompt-injection policy; usage and cost accounting; budget guard; no silent fallback | todo | | | — |
 | P4.2 | P0 | Live Claude evaluation | blocked | | | API key and budget (owner) |
-| P5.1 | P0 | Piper TTS plus audio output (interruptible, device selection, volume) | todo | | | Voice download (~60 MB) |
-| P5.2 | P0 | Full duplex: mic → … → speaker, barge-in cancels playback | todo | | | Owner present for the hardware run |
+| P5.1 | P0 | Piper TTS plus audio output (interruptible, device selection, volume) | done | unit (7), hardware (2) | `PiperTTS`; real device at volume 0: first audio 68 ms, cancel 18 ms; `livedesk tts-test`; GPL engine user-installed (`scripts/setup_tts.sh`) | Audible check: owner (`LIVEDESK_ALLOW_SPEAKER=1`) |
+| P5.2 | P0 | Full duplex: mic → … → speaker, barge-in cancels playback | done (software) | unit (9), integration (2), eval | `EchoGuard` (D-035): half/full duplex, transcript echo filter; 4 mutations caught; echo eval with real Piper and Whisper over a simulated room path (`benchmarks/results/v0.2/echo`) | Real-room run: owner |
 | P6.1 | P1 | `BrowserSessionManager` (ownership, expiry, limits, isolation tests) | todo | | | — |
 | P6.2 | P1 | Extra actions (select, read text) and allowlisted multi-page navigation | todo | | | — |
 | P7–P10 | P1 | FastAPI control plane, auth, versioned WebSocket protocol, PostgreSQL schema and migrations, production UI, containers, Fly.io config | todo | | | Docker Desktop running; billing (owner) for the real deploy |
@@ -51,4 +51,13 @@
     timestamps) was rejected as an unreliable reference and replaced by
     constructed-ground-truth metrics.
   * Suite: 306 passed.
+* 2026-12-20: P5.1 and P5.2.
+  * Piper TTS through `AudioOutput`; spoken prompts no longer say coordinates or
+    typed text.
+  * The echo guard is the safety fix for full duplex: without it, the microphone
+    would transcribe "Approval needed: click Delete all files" as a user
+    instruction.
+  * The echo evaluation shows the transcript filter alone fails on garbled
+    distant-speaker echo, so half duplex is the default (D-035).
+  * Suite: 317 passed.
 

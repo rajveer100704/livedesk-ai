@@ -84,7 +84,7 @@ class FasterWhisperTranscriber:
 
     def __init__(
         self,
-        model: str = "base.en",
+        model: str = "tiny.en",  # D-033
         *,
         compute_type: str = "int8",
         cpu_threads: int = 2,

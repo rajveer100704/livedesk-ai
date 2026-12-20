@@ -76,6 +76,26 @@ uv run livedesk transcribe-test --model tiny.en --out FILE   # corpus WER and la
 uv run livedesk transcribe-test --mic 5         # your own speech (asks first)
 ```
 
+## Spoken prompts and duplex (D-035)
+`livedesk ui --mic --speak [--duplex half|full]` speaks approval requests, "Done." and
+"Emergency stop." with Piper, through the output device.
+
+* **Install:** `scripts/setup_tts.sh` (or `make setup-tts`). It asks first: Piper is
+  GPL-3.0-or-later, and LiveDesk does not bundle it. The voice
+  (`en_US-ljspeech-medium`, public-domain training data) is downloaded to
+  `~/.cache/livedesk/voices` and checked against a pinned SHA-256.
+* **Try it:** `uv run livedesk tts-test "Hello."` (audible). Add
+  `--cancel-after 0.5` to check barge-in.
+* **Echo.** With speakers, the microphone hears the agent's own prompts.
+  * `half` (default): speech that starts during a prompt, or in the 0.3 s after
+    it, is ignored entirely.
+  * `full`: you can interrupt prompts. Use it only with headphones or OS echo
+    cancellation, because garbled echo can slip past the transcript filter
+    ([evaluation](../benchmarks/results/v0.2/echo/echo_eval.json)).
+* In both modes, transcripts that repeat a recent prompt are discarded, never
+  committed. Single words ("stop", "yes", "no") always get through.
+* Prompts never read out coordinates or typed text.
+
 ## Evidence
 | Claim | Evidence | Category |
 |---|---|---|
@@ -86,4 +106,8 @@ uv run livedesk transcribe-test --mic 5         # your own speech (asks first)
 | STT accuracy and latency on recorded human speech: `tiny.en` WER 11.5%, P50 865 ms; `base.en` 9.1%, 1670 ms | `benchmarks/results/v0.2/stt/*.json` | Real engine, recorded speech (not mic) |
 | Silero beats energy VAD in noise, with no triggers on non-speech | `benchmarks/results/v0.2/vad/vad_compare.json` | Recorded speech plus generated noise |
 | Microphone path wired end to end in the runtime (device → … → click) | `tests/integration/test_microphone_runtime.py` | Fake device and fake engine; real pipeline |
+| Piper prompt on the real output device (volume 0): first audio 68 ms, barge-in returned in 18 ms | `test_piper_prompt_reaches_the_real_output…` (hardware marker) | Real hardware, inaudible |
+| Echo of the agent's own prompt never becomes an instruction (half and full duplex) | `tests/integration/test_duplex_runtime.py` | Fake device and engine; real pipeline |
+| Transcript echo filter vs real Piper and Whisper: caught 10/11 near, 10/11 room, 4/11 far and noisy; 0 false rejections | `benchmarks/results/v0.2/echo/echo_eval.json` | Real engines, **simulated** acoustic path |
+| Spoken prompt is audible | `LIVEDESK_ALLOW_SPEAKER=1 make test-hardware` | **Pending: owner** |
 | Restart, stall, overflow, consent gate, cancel and reopen logic | `tests/unit/test_microphone.py`, `tests/unit/test_audio_tools.py` | Fakes |

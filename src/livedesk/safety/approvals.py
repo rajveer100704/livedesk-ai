@@ -49,6 +49,7 @@ class ApprovalBroker:
             intent_version=proposal.intent_version,
             action_id=aid,
             action=proposal.describe(),
+            spoken=proposal.spoken(),
             reasons="; ".join(reasons)[:400],
             timeout_s=self.timeout_s,
         )

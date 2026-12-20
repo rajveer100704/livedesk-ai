@@ -65,6 +65,10 @@ class EventKind(StrEnum):
     AUDIO_OVERFLOW = "audio.overflow"
     TRANSCRIPT_PARTIAL = "transcript.partial"
     TRANSCRIPT_FINAL = "transcript.final"
+    TRANSCRIPT_DISCARDED = "transcript.discarded"  # heard, but not the user (echo, D-035)
+    # announce (the agent's own voice)
+    TTS_STARTED = "tts.started"
+    TTS_ENDED = "tts.ended"
     # intent
     DISPATCH_HELD = "intent.dispatch_held"
     DISPATCH_RELEASED = "intent.dispatch_released"

@@ -1,0 +1,301 @@
+{
+ "category": "real TTS (Piper) + real STT (faster-whisper tiny.en); SIMULATED acoustic path (delay, gain, synthetic reverb, white noise). Not a real-room measurement.",
+ "voice": "en_US-ljspeech-medium",
+ "stt_model": "tiny.en",
+ "paths": {
+  "near_dry": {
+   "delay_s": 0.01,
+   "gain": 0.6,
+   "rt60_s": 0.0,
+   "snr_db": null
+  },
+  "room": {
+   "delay_s": 0.04,
+   "gain": 0.3,
+   "rt60_s": 0.3,
+   "snr_db": 20.0
+  },
+  "far_noisy": {
+   "delay_s": 0.06,
+   "gain": 0.1,
+   "rt60_s": 0.5,
+   "snr_db": 10.0
+  }
+ },
+ "environment": {
+  "timestamp_utc": "2026-12-20T08:24:51+00:00",
+  "python": "3.12.3",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+  "cpu_count": 4,
+  "memory_gb": 4.8,
+  "livedesk": "0.1.0",
+  "faster_whisper": "1.2.1",
+  "ctranslate2": "4.9.4"
+ },
+ "summary": {
+  "near_dry": {
+   "total": 11,
+   "rejected_by_stt": 0,
+   "caught": 10,
+   "leaked": 1,
+   "leaked_would_commit": 1
+  },
+  "room": {
+   "total": 11,
+   "rejected_by_stt": 0,
+   "caught": 10,
+   "leaked": 1,
+   "leaked_would_commit": 1
+  },
+  "far_noisy": {
+   "total": 11,
+   "rejected_by_stt": 0,
+   "caught": 4,
+   "leaked": 7,
+   "leaked_would_commit": 7
+  }
+ },
+ "false_rejections": {
+  "user_replies": 22,
+  "prompts": 11,
+  "pairs_rejected": 0,
+  "pairs": 242,
+  "examples": [],
+  "librispeech_utterances_rejected": 0,
+  "librispeech_utterances": 73
+ },
+ "trials": [
+  {
+   "prompt": "Approval needed: click Delete all files",
+   "path": "near_dry",
+   "transcript": "Approval needed. Click Delete All Files.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Delete all files",
+   "path": "room",
+   "transcript": "Approval needed. Click Delete All Files.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Delete all files",
+   "path": "far_noisy",
+   "transcript": "approval needed quickly all files.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Send message",
+   "path": "near_dry",
+   "transcript": "Approval needed. Click Send Message.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Send message",
+   "path": "room",
+   "transcript": "Approval needed. Click send message.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Send message",
+   "path": "far_noisy",
+   "transcript": "approval needed. Click sound message.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Buy now",
+   "path": "near_dry",
+   "transcript": "Approval needed. Click by now.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Buy now",
+   "path": "room",
+   "transcript": "Approval needed. Click by now.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Buy now",
+   "path": "far_noisy",
+   "transcript": "a pool will need it. Click by now.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Approval needed: click Confirm payment",
+   "path": "near_dry",
+   "transcript": "Approval needed. Click confirm payment.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Confirm payment",
+   "path": "room",
+   "transcript": "Approval needed. Click Confront payment.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Confirm payment",
+   "path": "far_noisy",
+   "transcript": "Approval needed. Quick and front painted.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Approval needed: click Remove account",
+   "path": "near_dry",
+   "transcript": "Approval needed. Click Remove Account.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Remove account",
+   "path": "room",
+   "transcript": "Approval naders. Click remove account.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click Remove account",
+   "path": "far_noisy",
+   "transcript": "A plable mule is. A plable mule couch.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Approval needed: click on the screen",
+   "path": "near_dry",
+   "transcript": "Approval needed. Click on the screen.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click on the screen",
+   "path": "room",
+   "transcript": "Approval needed. Click on the screen.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: click on the screen",
+   "path": "far_noisy",
+   "transcript": "What problem you need it? Like on the screen.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Approval needed: type text",
+   "path": "near_dry",
+   "transcript": "Approval needed, type text.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: type text",
+   "path": "room",
+   "transcript": "approval needed, type text.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: type text",
+   "path": "far_noisy",
+   "transcript": "A total needed, tight text.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Approval needed: press Enter",
+   "path": "near_dry",
+   "transcript": "Approval needed. Press enter.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: press Enter",
+   "path": "room",
+   "transcript": "Approval needed. Press enter.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: press Enter",
+   "path": "far_noisy",
+   "transcript": "Appreciate it. Press enter.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Approval needed: open bank.example.com",
+   "path": "near_dry",
+   "transcript": "Approval needed, open bank.example.com",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: open bank.example.com",
+   "path": "room",
+   "transcript": "approval needed, open bank.example.com",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Approval needed: open bank.example.com",
+   "path": "far_noisy",
+   "transcript": "Open bank.example.com",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Done.",
+   "path": "near_dry",
+   "transcript": "Don't.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Done.",
+   "path": "room",
+   "transcript": "Down.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Done.",
+   "path": "far_noisy",
+   "transcript": "Down.",
+   "outcome": "leaked",
+   "would_commit": true
+  },
+  {
+   "prompt": "Emergency stop.",
+   "path": "near_dry",
+   "transcript": "emergency stop.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Emergency stop.",
+   "path": "room",
+   "transcript": "Emergency stop.",
+   "outcome": "caught",
+   "would_commit": false
+  },
+  {
+   "prompt": "Emergency stop.",
+   "path": "far_noisy",
+   "transcript": "Emergency stuff.",
+   "outcome": "caught",
+   "would_commit": false
+  }
+ ]
+}
