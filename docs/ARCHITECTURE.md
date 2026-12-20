@@ -262,6 +262,10 @@ recorded and becomes model feedback (history), which triggers a replan.
     the token is never logged;
   * caps bodies at 4 KiB and headers at 8 KiB. A malformed `Content-Length` gets
     400 (C23).
+  * Since v0.2 (C24), page-derived text reaches the DOM only via `textContent`.
+    The page carries a CSP that allows only its own inline `<script>` and
+    `<style>` blocks, pinned by SHA-256 hash, with `default-src 'none'` and
+    `frame-ancestors 'none'`.
 * **Privacy:** frames and audio stay in memory. Nothing is persisted except the
   audit log (actions and decisions, no pixels).
 

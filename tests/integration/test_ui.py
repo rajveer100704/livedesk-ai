@@ -156,3 +156,29 @@ async def test_cli_prints_the_tokenised_url_immediately_when_piped() -> None:
     finally:
         proc.send_signal(signal.SIGTERM)
         await asyncio.wait_for(proc.wait(), 20)
+
+
+@pytest.mark.asyncio
+async def test_page_has_a_strict_csp_pinning_its_own_inline_blocks(ui: UIServer) -> None:
+    import base64
+    import hashlib
+    import re
+
+    reader, writer = await asyncio.open_connection("127.0.0.1", ui.port)
+    writer.write(f"GET /?token={ui.token} HTTP/1.1\r\nHost: 127.0.0.1:{ui.port}\r\n"
+                 "Connection: close\r\n\r\n".encode())  # fmt: skip
+    raw = (await asyncio.wait_for(reader.read(), 5)).decode()
+    writer.close()
+    head, _, page = raw.partition("\r\n\r\n")
+    csp = next(h.split(":", 1)[1] for h in head.split("\r\n")
+               if h.lower().startswith("content-security-policy:"))  # fmt: skip
+    assert "unsafe-inline" not in csp and "default-src 'none'" in csp
+    assert "frame-ancestors 'none'" in csp
+    script = re.search(r"<script>(.*?)</script>", page, re.S)
+    assert script is not None
+    digest = base64.b64encode(hashlib.sha256(script.group(1).encode()).digest()).decode()
+    assert f"'sha256-{digest}'" in csp
+    # page text reaches the DOM only as text: no HTML sinks, no inline handlers
+    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",
+                 " onclick=", " onchange=", " onsubmit=", " style="):  # fmt: skip
+        assert sink not in page, sink

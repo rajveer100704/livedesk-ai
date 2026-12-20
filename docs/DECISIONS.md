@@ -706,3 +706,47 @@ process.
 * There is no self-service sign-up: accounts are created with `livedesk admin
   create-user`.
 * Mock sessions are labelled `mock (rule-based planner, not AI)` in every response.
+
+### D-039: Untrusted text is never markup in an operator UI (defect C24)
+**Status:** accepted, implemented (v0.2)
+**Defect C24, found in v0.1:**
+* The local UI (D-030) inserted each pending approval's description into
+  `innerHTML`, and the page sent no CSP.
+* The description contains the model's click `target` label (up to 120 characters),
+  which a hostile page can steer through prompt injection.
+* Demonstrated in real Chromium against the original v0.1 page: a 75-character
+  label approved its own action as soon as the operator opened the UI, and it was
+  recorded as `by="user"`. The label was
+  `<img src=x onerror="post(`approve`,{action_id:…,approved:true})">`.
+  Backticks are needed because `describe()` passes the label through `repr()`,
+  which escapes single quotes; a payload with single quotes failed.
+* It was not reachable in practice in v0.1, which had a rule-based model and only
+  our own sandbox pages. v0.2's real model and wider browsing would make it
+  reachable.
+
+**Decision:**
+* Every operator UI (the v0.1 local page and the v0.2 web client) builds the DOM
+  with `createElement` and `textContent`, and wires events with `addEventListener`.
+  There is no `innerHTML`, no inline handler and no `style` attribute.
+* Every operator UI sends a CSP without `'unsafe-inline'`:
+  * the local page, which must stay one tokenised document, pins its inline
+    `<script>` and `<style>` by SHA-256, computed at server start;
+  * the web client serves its scripts from `'self'`.
+
+**Verified:**
+* A real-Chromium test runs the same exploit against the fixed page. The payload
+  shows as text, no element is created, the approval stays pending until the test
+  clicks Deny, and the CSP blocks nothing of ours.
+* A static test checks the CSP hash and the absence of HTML sinks.
+* Mutations:
+  * restoring `innerHTML` with the CSP on fails both tests, because the injected
+    `<img>` is still created;
+  * the original v0.1 page without the CSP fails the browser test.
+
+**Why Next.js is not used for the v0.2 web client (P9):** its hydration emits
+inline scripts. A strict CSP would then need per-request nonces, which means
+dynamic rendering and a Node server in production next to the Python one. That
+reasoning comes from Next.js's documented CSP guidance; it was not measured here.
+The client is instead plain ES modules served by the control plane from its own
+origin. That keeps one origin, `SameSite=Strict` cookies, `script-src 'self'`, and
+no npm dependency tree in the runtime.

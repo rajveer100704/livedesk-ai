@@ -27,10 +27,13 @@ bus event, ``state`` every 0.5 s); ``GET /api/frame.jpg``; ``POST /api/instruct`
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
+import hashlib
 import hmac
 import json
 import logging
+import re
 import secrets
 from importlib import resources
 from typing import Any
@@ -67,6 +70,7 @@ class UIServer:
         self._server: asyncio.Server | None = None
         self.bound = asyncio.Event()
         self._page = resources.files("livedesk.ui").joinpath("page.html").read_bytes()
+        self._csp = page_csp(self._page)
 
     @property
     def base_url(self) -> str:
@@ -158,7 +162,8 @@ class UIServer:
         if method == "GET":
             self._check_token(query.get("token") or headers.get("x-livedesk-token"))
             if path == "/":
-                await self._send(writer, 200, "text/html; charset=utf-8", self._page)
+                await self._send(writer, 200, "text/html; charset=utf-8", self._page,
+                                 extra=f"Content-Security-Policy: {self._csp}\r\n")  # fmt: skip
             elif path == "/api/state":
                 await self._json(writer, self.rt.snapshot())
             elif path == "/api/events":
@@ -235,14 +240,44 @@ class UIServer:
         await self._send(writer, 200, "application/json", json.dumps(obj, default=str).encode())
 
     async def _send(
-        self, writer: asyncio.StreamWriter, status: int, ctype: str, body: bytes
+        self,
+        writer: asyncio.StreamWriter,
+        status: int,
+        ctype: str,
+        body: bytes,
+        extra: str = "",
     ) -> None:
         head = (
             f"HTTP/1.1 {status} {_REASONS.get(status, 'Error')}\r\n"
             f"Content-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"
             "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-            "Referrer-Policy: no-referrer\r\n"
+            "Referrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n"
+            f"{extra}"
             "Connection: close\r\n\r\n"
         )
         writer.write(head.encode() + body)
         await writer.drain()
+
+
+def page_csp(page: bytes) -> str:
+    """A CSP that allows exactly the page's own inline <script> and <style> blocks.
+
+    Hashes rather than ``'unsafe-inline'``: if text from a web page ever reached the
+    DOM as markup, injected scripts and handlers still would not run.
+    """
+    html = page.decode()
+
+    def hashes(tag: str) -> str:
+        blocks = re.findall(rf"<{tag}>(.*?)</{tag}>", html, flags=re.S)
+        if not blocks:
+            raise ValueError(f"page has no <{tag}> block")
+        return " ".join(
+            "'sha256-" + base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() + "'"
+            for b in blocks
+        )
+
+    return (
+        f"default-src 'none'; script-src {hashes('script')}; style-src {hashes('style')}; "
+        "img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+        "frame-ancestors 'none'"
+    )
