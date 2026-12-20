@@ -60,6 +60,10 @@ jobs:
         run: uv sync --locked --all-extras
       - name: Install headless Chromium and its system libraries
         run: uv run playwright install --with-deps chromium
+      - name: Allow unprivileged user namespaces (Chromium's sandbox stays on in CI)
+        # Ubuntu 24.04 restricts them through AppArmor; LiveDesk then refuses to launch
+        # Chromium rather than silently dropping its sandbox (D-040). The runner is throwaway.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: All tests (default + stress + browser)
         run: make test-all
       - name: Demo smoke tests (mock model, synthetic audio)

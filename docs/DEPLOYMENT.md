@@ -157,6 +157,13 @@ Until it exists:
 * keep the agent on the sandbox site, which is the only origin the browser surface
   permits (D-028).
 
+**Chromium's sandbox on Ubuntu 23.10 and later hosts** (including GitHub's
+`ubuntu-24.04` runners): AppArmor restricts unprivileged user namespaces, so a
+sandboxed launch fails with the hint above. Fix it on the host with
+`sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or with an AppArmor profile
+for the Chromium binary. CI does the former, so the sandbox stays on and its test
+stays meaningful there.
+
 **Chromium's sandbox in containers:**
 
 * Docker's default seccomp profile blocks the user namespaces the sandbox needs, so

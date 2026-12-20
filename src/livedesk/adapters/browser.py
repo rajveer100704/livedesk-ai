@@ -140,7 +140,7 @@ def sandbox_hint(exc: BaseException, sandbox: bool) -> str:
     return (
         f"{first}. Chromium's sandbox is enabled and needs unprivileged user namespaces: "
         "allow them, or set LIVEDESK_CHROMIUM_SANDBOX=0 to run without it (weaker "
-        "isolation; see docs/SECURITY.md)"
+        "isolation; see docs/DEPLOYMENT.md)"
     )
 
 
