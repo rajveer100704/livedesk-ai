@@ -47,6 +47,26 @@ class AgentLimitError(Exception):
     pass
 
 
+@dataclass
+class TokenBucket:
+    """``burst`` tokens, refilled at ``per_minute``; one token per instruction."""
+
+    per_minute: float
+    burst: float
+    tokens: float = -1.0
+    last: float = 0.0
+
+    def take(self, now: float) -> bool:
+        if self.tokens < 0:
+            self.tokens, self.last = self.burst, now
+        self.tokens = min(self.burst, self.tokens + (now - self.last) * self.per_minute / 60)
+        self.last = now
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        return False
+
+
 @dataclass(eq=False)
 class AgentSession:
     id: str
@@ -58,6 +78,8 @@ class AgentSession:
     task: asyncio.Task[None] | None = None
     flushed: int = 0
     ended: asyncio.Event = field(default_factory=asyncio.Event)
+    # survives reconnects: closing and reopening the socket does not refill it
+    instructions: TokenBucket = field(default_factory=lambda: TokenBucket(20, 20))
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -136,6 +158,8 @@ class AgentManager:
                 await self._release_browser(owner, bsid)
                 raise
             session = AgentSession(sid, owner, rt, st.surface, st.model, bsid)
+            rate = st.instructions_per_minute
+            session.instructions = TokenBucket(rate, rate)
             self._sessions[sid] = session
             # the whole runtime task tree logs with this session's and user's ids
             ctx = contextvars.copy_context()

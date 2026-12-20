@@ -51,7 +51,9 @@ async def test_page_text_in_an_approval_is_shown_inert_and_cannot_approve() -> N
     await asyncio.wait_for(ui.bound.wait(), 5)
     decision = asyncio.create_task(rt.approvals.request(hostile_proposal(), ("test",)))
     violations: list[str] = []
-    launched, stop_browser = await launch_chromium()  # same launch path as the agent
+    # same launch path as the agent; this browser is the operator's, which must
+    # reach the local server, so the agent's egress lockdown is off here
+    launched, stop_browser = await launch_chromium(egress_lockdown=False)
     browser: Any = launched  # the Surface protocol's Browser type is a narrow stub
     try:
         page = await browser.new_page()

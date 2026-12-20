@@ -84,17 +84,31 @@ class BrowserSession:
     stop_browser: Callable[[], Awaitable[None]] | None = None
 
 
-async def launch_chromium() -> tuple[Browser, Callable[[], Awaitable[None]]]:
-    """The real launcher: one headless Chromium, and a function that stops it."""
+async def launch_chromium(
+    *, egress_lockdown: bool = True
+) -> tuple[Browser, Callable[[], Awaitable[None]]]:
+    """The real launcher: one headless Chromium, and a function that stops it.
+
+    Agent browsers keep the egress lockdown (D-042). Only tests that need an
+    operator's browser to reach the local LiveDesk server pass ``False``.
+    """
     from playwright.async_api import async_playwright
 
-    from livedesk.adapters.browser import _browser_env, chromium_sandbox, sandbox_hint
+    from livedesk.adapters.browser import (
+        _browser_env,
+        browser_egress_args,
+        chromium_sandbox,
+        sandbox_hint,
+    )
 
     pw: Any = await async_playwright().start()  # same launch path as PlaywrightSurface
     sandbox = chromium_sandbox()
     try:
         browser = await pw.chromium.launch(
-            headless=True, env=_browser_env(), chromium_sandbox=sandbox
+            headless=True,
+            env=_browser_env(),
+            chromium_sandbox=sandbox,
+            args=browser_egress_args() if egress_lockdown else [],
         )
     except Exception as exc:
         await pw.stop()

@@ -78,6 +78,11 @@ class ServerSettings:
             "anthropic" if os.environ.get("LIVEDESK_SERVER_MODEL") == "anthropic" else "mock"
         )
     )
+    # typed instructions per agent session per minute (a burst of the same size); each
+    # one can start model inference, which a real model bills
+    instructions_per_minute: int = field(
+        default_factory=lambda: int(os.environ.get("LIVEDESK_INSTRUCTIONS_PER_MINUTE", 20))
+    )
     max_agent_sessions: int = field(
         default_factory=lambda: int(os.environ.get("LIVEDESK_MAX_AGENT_SESSIONS", 4))
     )
@@ -135,6 +140,8 @@ class ServerSettings:
             out.append("LIVEDESK_METRICS_TOKEN must be at least 24 characters")
         if self.max_sessions_per_user < 1 or self.max_agent_sessions < 1:
             out.append("session limits must be at least 1")
+        if self.instructions_per_minute < 1:
+            out.append("LIVEDESK_INSTRUCTIONS_PER_MINUTE must be at least 1")
         if self.client_ip_header and not all(
             c.isalnum() or c == "-" for c in self.client_ip_header
         ):
@@ -150,6 +157,7 @@ class ServerSettings:
             "surface": self.surface, "browser_isolation": self.browser_isolation,
             "model": self.model, "max_agent_sessions": self.max_agent_sessions,
             "max_sessions_per_user": self.max_sessions_per_user,
+            "instructions_per_minute": self.instructions_per_minute,
             "agent_max_duration_s": self.agent_max_duration_s,
             "session_ttl_s": self.session_ttl_s, "session_idle_s": self.session_idle_s,
             "forwarded_allow_ips": self.forwarded_allow_ips,

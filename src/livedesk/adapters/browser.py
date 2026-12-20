@@ -144,6 +144,32 @@ def sandbox_hint(exc: BaseException, sandbox: bool) -> str:
     )
 
 
+# Network lockdown inside Chromium's network service (D-042). Request routing
+# (``_route``) only sees HTTP(S) requests. These flags also stop what routing does not
+# see. Pages never need the network: the sandbox origin is fulfilled by routing
+# before any connection.
+EGRESS_ARGS = (
+    # every connection goes to a proxy that cannot exist: port 1 is privileged, so
+    # no unprivileged process can listen there ...
+    "--proxy-server=socks5://127.0.0.1:1",
+    # ... including loopback, which Chromium bypasses by default
+    "--proxy-bypass-list=<-loopback>",
+    # WebRTC may use only proxied TCP, which then fails: no UDP to any host
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    # no host name resolves (DNS cannot carry data out); no prefetching
+    "--host-resolver-rules=MAP * ~NOTFOUND",
+    "--dns-prefetch-disable",
+    "--disable-background-networking",
+)
+
+
+def browser_egress_args() -> list[str]:
+    """Chromium flags that close the network to page script: on unless
+    LIVEDESK_BROWSER_EGRESS_LOCKDOWN=0 (an explicit, weaker choice)."""
+    v = os.environ.get("LIVEDESK_BROWSER_EGRESS_LOCKDOWN", "1").strip().lower()
+    return [] if v in {"0", "false", "no", "off"} else list(EGRESS_ARGS)
+
+
 def _browser_env() -> dict[str, str] | None:
     """Add project-local Chromium libraries (scripts/setup_browser.sh) if present."""
     libs = os.environ.get("LIVEDESK_BROWSER_LIBS")
@@ -206,7 +232,10 @@ class PlaywrightSurface:
         sandbox = chromium_sandbox()
         try:
             self._browser = await self._pw.chromium.launch(
-                headless=self._headless, env=_browser_env(), chromium_sandbox=sandbox
+                headless=self._headless,
+                env=_browser_env(),
+                chromium_sandbox=sandbox,
+                args=browser_egress_args(),
             )
         except Exception as exc:
             await self._pw.stop()
@@ -227,6 +256,8 @@ class PlaywrightSurface:
         )
         self._context = ctx
         await ctx.route("**/*", self._route)
+        # WebSockets bypass request routing: refuse every one without connecting
+        await ctx.route_web_socket("**/*", self._route_ws)
         self._page = await ctx.new_page()
         self._page.on("framenavigated", self._on_nav)
         await self._page.goto(self._start_url)
@@ -265,6 +296,10 @@ class PlaywrightSurface:
         finally:
             if pw is not None:
                 await pw.stop()
+
+    async def _route_ws(self, ws: Any) -> None:
+        self.blocked_requests.append(ws.url)
+        await ws.close(code=1008, reason="blocked by the LiveDesk sandbox")
 
     async def _route(self, route: Any) -> None:
         url: str = route.request.url

@@ -106,7 +106,7 @@ async def test_sign_in_drive_a_session_deny_danger_resist_injection_audit_sign_o
     live: LiveServer,
 ) -> None:
     violations: list[str] = []
-    launched, stop_browser = await launch_chromium()
+    launched, stop_browser = await launch_chromium(egress_lockdown=False)  # operator's browser
     browser: Any = launched
     try:
         page = await browser.new_page()

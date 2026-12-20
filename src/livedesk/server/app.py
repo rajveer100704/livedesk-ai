@@ -314,7 +314,7 @@ def create_app(
         active.add(1)
         t0 = time.monotonic_ns()
         try:
-            await _serve_ws(ws, session, reg)
+            await _serve_ws(ws, session, reg, st.instructions_per_minute)
         finally:
             active.add(-1)
             reg.counter("ws.disconnected").inc()
@@ -372,7 +372,7 @@ async def _purge_loop(db: Store) -> None:
             await db.purge_expired_auth_sessions()
 
 
-async def _serve_ws(ws: WebSocket, s: AgentSession, reg: MetricsRegistry) -> None:
+async def _serve_ws(ws: WebSocket, s: AgentSession, reg: MetricsRegistry, per_minute: int) -> None:
     rt = s.runtime
     lock = asyncio.Lock()
     fps = 0.0
@@ -433,6 +433,11 @@ async def _serve_ws(ws: WebSocket, s: AgentSession, reg: MetricsRegistry) -> Non
             reg.counter("ws.messages_in").inc()
             try:
                 msg = P.parse_client(raw)
+                if isinstance(msg, P.Instruct) and not s.instructions.take(time.monotonic()):
+                    reg.counter("ws.instructions_rate_limited").inc()
+                    await send({"type": "error", "message": "too many instructions: "
+                                f"at most {per_minute} a minute"})  # fmt: skip
+                    continue
                 reply = _apply(rt, msg)
                 if isinstance(msg, P.Frames):
                     fps = msg.fps

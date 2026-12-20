@@ -202,6 +202,22 @@ class Store:
             )
         return int(res.rowcount or 0)
 
+    async def purge_ended_before(self, cutoff: dt.datetime) -> tuple[int, int]:
+        """Delete agent sessions that ended before ``cutoff``, with their audit trail.
+
+        Live sessions are never touched. Returns (sessions, audit events) deleted.
+        Explicit deletes rather than ON DELETE CASCADE, which SQLite skips unless
+        foreign keys are enabled."""
+        ended = select(agent_sessions.c.id).where(
+            agent_sessions.c.ended_at.is_not(None), agent_sessions.c.ended_at < cutoff
+        )
+        async with self.engine.begin() as conn:
+            ev = await conn.execute(
+                delete(audit_events).where(audit_events.c.agent_session_id.in_(ended))
+            )
+            ss = await conn.execute(delete(agent_sessions).where(agent_sessions.c.id.in_(ended)))
+        return int(ss.rowcount or 0), int(ev.rowcount or 0)
+
     # -- agent sessions and audit ----------------------------------------------------------
 
     async def create_agent_session(self, sid: str, user_id: str, surface: str, model: str) -> None:

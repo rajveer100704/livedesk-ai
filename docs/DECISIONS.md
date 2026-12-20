@@ -647,7 +647,9 @@ session its own browser context.
   in one session are invisible in another, and that test fails if contexts are
   shared.
 * Memory: 3 sessions measured 757 MB shared against 1,631 MB as separate processes,
-  which decides how many users fit on a small VM.
+  which decides how many users fit on a small VM. *Corrected 2026-12-20:* those
+  were summed RSS, which counts shared pages once per process. Measured as PSS, the
+  figures are 335 MB and 575 MB (submission/06-benchmarks.md).
 
 **Not covered:** process-level isolation between users. A Chromium renderer exploit
 could cross contexts in the same process. For mutually untrusted users, run one
@@ -818,3 +820,54 @@ information endpoint.
 * the persisted record.
 
 Mutations removing the session context or the token check each fail a test.
+
+### D-042: Close browser egress inside Chromium's network service, not only by routing
+**Status:** accepted, implemented (v0.2, P14)
+**Found:**
+* An adversarial real-Chromium test (`tests/browser/test_sandbox_egress.py`) runs
+  script on a sandbox page against a local listener that counts raw TCP connections
+  and UDP datagrams.
+* At commit 526396d, **a WebSocket (1 TCP connection) and WebRTC STUN (3 UDP
+  datagrams) got out**.
+* Playwright request routing, the only egress control since D-028, handles HTTP(S)
+  only. Those channels were already blocked: fetch, XHR, images, beacons and
+  EventSource.
+
+**Decision:** two layers on agent browsers.
+1. **Launch flags** (`EGRESS_ARGS` in `adapters/browser.py`, used by
+   `PlaywrightSurface` and `launch_chromium`):
+   * `--proxy-server=socks5://127.0.0.1:1` with `--proxy-bypass-list=<-loopback>`:
+     every connection, loopback included, goes to a proxy on a privileged port that
+     no unprivileged process can serve;
+   * `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`: WebRTC may use
+     only proxied TCP, so it fails;
+   * `--host-resolver-rules=MAP * ~NOTFOUND`;
+   * `--dns-prefetch-disable`;
+   * `--disable-background-networking`.
+
+   The sandbox origin still works, because routing fulfils it before any
+   connection. The flags are on by default. `LIVEDESK_BROWSER_EGRESS_LOCKDOWN=0`
+   turns them off explicitly. `launch_chromium(egress_lockdown=False)` exists only
+   for tests whose operator browser must reach the local server.
+2. **Routing:** `context.route_web_socket("**/*")` closes every WebSocket (code 1008)
+   without connecting.
+
+**Verified (each layer disabled in turn, TCP / UDP reaching the listener):**
+
+| Layers | TCP | UDP |
+|---|---|---|
+| both | 0 | 0 |
+| flags only | 0 | 0 |
+| routing only | 0 | 3 |
+| neither | 1 | 3 |
+
+**Also checked:**
+* the full browser test suite passes with the lockdown (13 tests);
+* a short browser benchmark (2 trials × 4 scenarios × 2 arms) completed 16 of 16;
+* the v0.2 benchmark run predates this change, and its browser timings were not
+  re-measured with the flags.
+
+**Not covered:**
+* This is a browser-level boundary, not an OS one. A per-worker network namespace
+  or a container egress policy would be stronger; it is not implemented.
+* DNS blocking is configured and unit-tested, but not observed on the wire.

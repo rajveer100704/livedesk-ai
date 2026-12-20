@@ -40,6 +40,8 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
         c.add_argument("username")
         c.add_argument("--password-stdin", action="store_true",
                        help="read the password from stdin instead of prompting")  # fmt: skip
+    p = asub.add_parser("purge", help="delete ended sessions' audit trails older than N days")
+    p.add_argument("--older-than-days", type=float, required=True)
 
 
 def _require_extra() -> None:
@@ -159,9 +161,31 @@ async def _check(st: ServerSettings) -> int:
     return 0 if current == head else 1
 
 
+async def _purge(days: float, st: ServerSettings) -> int:
+    import datetime as dt
+
+    from livedesk.server.db import Store
+
+    if days < 0:
+        raise SystemExit("--older-than-days must not be negative")
+    cutoff = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
+    store = Store.from_url(st.database_url)
+    try:
+        sessions, events = await store.purge_ended_before(cutoff)
+        tokens = await store.purge_expired_auth_sessions()
+    finally:
+        await store.close()
+    print(f"deleted {sessions} ended agent sessions and {events} audit events ended before "
+          f"{cutoff.isoformat(timespec='seconds')}, and {tokens} expired sign-ins")  # fmt: skip
+    return 0
+
+
 async def _admin(args: argparse.Namespace, st: ServerSettings) -> int:
     from livedesk.server.auth import check_password_policy, hash_password
     from livedesk.server.db import Store
+
+    if args.admin_cmd == "purge":
+        return await _purge(args.older_than_days, st)
 
     name = _valid_username(args.username)
     password = _read_password(args.password_stdin)
