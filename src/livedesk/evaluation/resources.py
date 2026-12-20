@@ -46,6 +46,10 @@ def tree_usage(root: int | None = None) -> tuple[float, int, int]:
             continue
         fields = stat[stat.rindex(")") + 2 :].split()
         cpu_ticks += int(fields[11]) + int(fields[12])  # utime + stime
+        if pid == (root or os.getpid()):
+            # + cutime + cstime: CPU of children that already exited and were reaped.
+            # Without it, a step run as a subprocess reads as ~0 % once it ends.
+            cpu_ticks += int(fields[13]) + int(fields[14])
         rss_pages += int(statm.split()[1])
         n += 1
     return cpu_ticks / _TICK, rss_pages * _PAGE, n

@@ -1,0 +1,74 @@
+{
+ "timestamp_utc": "2026-12-20T10:55:09+00:00",
+ "git": {
+  "commit": "526396d44c2078934f16e6aa7abdee993c2357d6",
+  "branch": "v0.2-dev",
+  "dirty": false,
+  "dirty_files": null
+ },
+ "machine": {
+  "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+  "logical_cpus": 4,
+  "memory_gb": 4.8,
+  "os": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "wsl2": true,
+  "gpu_used": false
+ },
+ "versions": {
+  "python": "3.12.3",
+  "livedesk": "0.1.0",
+  "numpy": "2.5.5",
+  "playwright": "1.66.1",
+  "faster-whisper": "1.2.1",
+  "ctranslate2": "4.9.4",
+  "onnxruntime": "1.32.0",
+  "piper-tts": "1.9.2",
+  "fastapi": "0.168.3",
+  "sqlalchemy": "2.1.10"
+ },
+ "command": [
+  "suite.py"
+ ],
+ "livedesk_env_set": [],
+ "anthropic_key_present": false,
+ "quick": false,
+ "categories": {
+  "A": "synthetic / deterministic: scripted audio events, the mock planner, the synthetic GUI or real Chromium on local sandbox pages",
+  "B": "recorded human speech datasets (LibriSpeech dev-clean, CC BY 4.0)",
+  "C": "real microphone input from a person",
+  "D": "local STT/TTS engines in the loop, on synthetic (Piper) speech",
+  "E": "a real paid model (Anthropic API)",
+  "F": "a real cloud deployment"
+ },
+ "not_run": {
+  "C": {
+   "status": "owner-only",
+   "reason": "needs a person speaking into a real microphone (never opened silently)",
+   "commands": [
+    "uv run livedesk mic-test --seconds 4",
+    "uv run livedesk transcribe-test --mic 6",
+    "uv run livedesk ui --mic --stt-model base.en   # then speak 'open my calendar'"
+   ]
+  },
+  "E": {
+   "status": "blocked: not authorised",
+   "reason": "owner decision 3: no live paid API calls",
+   "commands": [
+    "export ANTHROPIC_API_KEY=...   # or: ant auth login",
+    "LIVEDESK_BUDGET_USD=1 uv run livedesk ui --model anthropic --instruction 'open my calendar'"
+   ]
+  },
+  "F": {
+   "status": "blocked: no deployment",
+   "reason": "owner decision 5: no paid hosting; see docs/DEPLOYMENT.md",
+   "commands": [
+    "fly deploy   # after the owner actions in docs/DEPLOYMENT.md"
+   ]
+  }
+ },
+ "bench_order_seed": 20261219,
+ "bench_model_seeds": "1000 + pair",
+ "dataset": {
+  "B": "LibriSpeech dev-clean, 73 utterances (hf-internal-testing/librispeech_asr_dummy, sha256-pinned by scripts/fetch_stt_corpus.py), CC BY 4.0"
+ }
+}

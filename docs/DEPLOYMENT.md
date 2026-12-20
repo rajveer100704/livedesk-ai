@@ -176,10 +176,14 @@ stays meaningful there.
 
 ## Sizing
 
-Measured locally (D-037):
+Measured locally:
 
-* 3 browser sessions use 757 MB with shared contexts, or 1,631 MB as separate
-  Chromium processes;
+* 3 browser sessions add **335 MB (PSS) with shared contexts, or 575 MB with a
+  Chromium each**, P50 of 6 repetitions. The PSS splits shared pages between the
+  processes using them. The earlier summed-RSS figures (757 and 1,631 MB) counted
+  shared memory once per process and overstated the cost. Starting a later session
+  takes 95 ms with contexts and 898 ms with processes.
+  Source: `benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/A-isolation/`.;
 * a synthetic-surface session adds little beyond the server's base footprint.
 
 Set `LIVEDESK_MAX_AGENT_SESSIONS` so that sessions × per-session memory fits the

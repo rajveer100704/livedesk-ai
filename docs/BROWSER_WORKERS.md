@@ -27,9 +27,12 @@ context. It provides both screen capture and actions.
 | Expiry | Idle 600 s or lifetime 3600 s; `run()` reaps every 15 s |
 | Crash recovery | If Chromium exits, its sessions are dropped and the next `create()` relaunches it |
 
-**Memory** on this machine, measured as RSS summed over the process tree, 3 sessions:
-757 MB on one shared Chromium, against 1,631 MB as 3 separate browsers. Sums count
-shared pages more than once, but both figures are measured the same way.
+**Memory** on this machine: 3 browser sessions add **335 MB (PSS) with shared contexts, or 575 MB with a
+Chromium each**, P50 of 6 repetitions. The PSS splits shared pages between the
+processes using them. The earlier summed-RSS figures (757 and 1,631 MB) counted
+shared memory once per process and overstated the cost. Starting a later session
+takes 95 ms with contexts and 898 ms with processes.
+Source: `benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/A-isolation/`.
 
 ## Setup
 ```bash

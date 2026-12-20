@@ -1,0 +1,102 @@
+{
+ "speech": {
+  "clean": {
+   "energy": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.88,
+    "cpu_ms_per_audio_s": 0.679
+   },
+   "silero": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.23,
+    "cpu_ms_per_audio_s": 7.482
+   }
+  },
+  "snr20": {
+   "energy": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.89,
+    "cpu_ms_per_audio_s": 0.735
+   },
+   "silero": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.49,
+    "cpu_ms_per_audio_s": 7.539
+   }
+  },
+  "snr10": {
+   "energy": {
+    "clips": 73,
+    "false_start_in_lead": 67,
+    "detected": 6,
+    "ended": 7,
+    "segments_per_clip_mean": 1.05,
+    "cpu_ms_per_audio_s": 0.736
+   },
+   "silero": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.41,
+    "cpu_ms_per_audio_s": 7.457
+   }
+  },
+  "snr5": {
+   "energy": {
+    "clips": 73,
+    "false_start_in_lead": 73,
+    "detected": 0,
+    "ended": 0,
+    "segments_per_clip_mean": 1.0,
+    "cpu_ms_per_audio_s": 0.75
+   },
+   "silero": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.44,
+    "cpu_ms_per_audio_s": 7.302
+   }
+  }
+ },
+ "nonspeech": {
+  "white_noise": {
+   "energy": 1,
+   "silero": 0
+  },
+  "pink_noise": {
+   "energy": 1,
+   "silero": 0
+  },
+  "hum_50hz": {
+   "energy": 1,
+   "silero": 0
+  },
+  "keyboard_clicks": {
+   "energy": 0,
+   "silero": 0
+  },
+  "cough_bursts": {
+   "energy": 3,
+   "silero": 0
+  },
+  "v0.1_synthetic_speech_tone": {
+   "energy": 1,
+   "silero": 0
+  }
+ }
+}

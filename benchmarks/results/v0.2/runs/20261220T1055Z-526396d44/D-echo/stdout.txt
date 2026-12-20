@@ -1,0 +1,34 @@
+{
+ "summary": {
+  "near_dry": {
+   "total": 11,
+   "rejected_by_stt": 0,
+   "caught": 10,
+   "leaked": 1,
+   "leaked_would_commit": 1
+  },
+  "room": {
+   "total": 11,
+   "rejected_by_stt": 0,
+   "caught": 10,
+   "leaked": 1,
+   "leaked_would_commit": 1
+  },
+  "far_noisy": {
+   "total": 11,
+   "rejected_by_stt": 0,
+   "caught": 1,
+   "leaked": 10,
+   "leaked_would_commit": 10
+  }
+ },
+ "false_rejections": {
+  "user_replies": 22,
+  "prompts": 11,
+  "pairs_rejected": 0,
+  "pairs": 242,
+  "examples": [],
+  "librispeech_utterances_rejected": 0,
+  "librispeech_utterances": 73
+ }
+}

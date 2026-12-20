@@ -1,0 +1,222 @@
+[
+ {
+  "id": "A-e2e-synthetic",
+  "category": "A",
+  "ablation": "architecture: sequential vs concurrent (paired, order-randomised)",
+  "argv": [
+   "python3",
+   "-m",
+   "livedesk.cli",
+   "bench",
+   "--trials",
+   "30",
+   "--surface",
+   "synthetic",
+   "--out",
+   "benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/A-e2e-synthetic"
+  ],
+  "exit_status": 0,
+  "duration_s": 1171.7,
+  "resources": {
+   "available": true,
+   "wall_s": 1171.7,
+   "cpu_s": 8.3,
+   "cpu_percent_of_one_core_mean": 0.7,
+   "rss_mb_peak": 97.6,
+   "rss_mb_mean": 96.1,
+   "processes_peak": 2,
+   "samples": 2323,
+   "note": "this process and all descendants (e.g. Chromium); sampled every 0.5 s"
+  }
+ },
+ {
+  "id": "A-e2e-browser",
+  "category": "A",
+  "ablation": "architecture: sequential vs concurrent, real Chromium",
+  "argv": [
+   "python3",
+   "-m",
+   "livedesk.cli",
+   "bench",
+   "--trials",
+   "20",
+   "--surface",
+   "browser",
+   "--out",
+   "benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/A-e2e-browser"
+  ],
+  "exit_status": 0,
+  "duration_s": 1098.7,
+  "resources": {
+   "available": true,
+   "wall_s": 1098.7,
+   "cpu_s": 11.89,
+   "cpu_percent_of_one_core_mean": 1.1,
+   "rss_mb_peak": 755.0,
+   "rss_mb_mean": 636.2,
+   "processes_peak": 10,
+   "samples": 2169,
+   "note": "this process and all descendants (e.g. Chromium); sampled every 0.5 s"
+  }
+ },
+ {
+  "id": "A-isolation",
+  "category": "A",
+  "ablation": "browser isolation: context vs process",
+  "argv": [
+   "python3",
+   "-m",
+   "livedesk.evaluation.isolation_eval",
+   "--reps",
+   "6",
+   "--out",
+   "benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/A-isolation/isolation.json"
+  ],
+  "exit_status": 0,
+  "duration_s": 35.4,
+  "resources": {
+   "available": true,
+   "wall_s": 35.4,
+   "cpu_s": 0.44,
+   "cpu_percent_of_one_core_mean": 1.2,
+   "rss_mb_peak": 1770.1,
+   "rss_mb_mean": 810.6,
+   "processes_peak": 26,
+   "samples": 69,
+   "note": "this process and all descendants (e.g. Chromium); sampled every 0.5 s"
+  }
+ },
+ {
+  "id": "B-stt-tiny",
+  "category": "B",
+  "ablation": "STT model size: tiny.en vs base.en",
+  "argv": [
+   "python3",
+   "-m",
+   "livedesk.cli",
+   "transcribe-test",
+   "--model",
+   "tiny.en",
+   "--out",
+   "benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/B-stt-tiny/tiny.en.json"
+  ],
+  "exit_status": 0,
+  "duration_s": 83.5,
+  "resources": {
+   "available": true,
+   "wall_s": 83.46,
+   "cpu_s": 0.68,
+   "cpu_percent_of_one_core_mean": 0.8,
+   "rss_mb_peak": 307.8,
+   "rss_mb_mean": 257.2,
+   "processes_peak": 2,
+   "samples": 165,
+   "note": "this process and all descendants (e.g. Chromium); sampled every 0.5 s"
+  }
+ },
+ {
+  "id": "B-stt-base",
+  "category": "B",
+  "ablation": "STT model size: tiny.en vs base.en",
+  "argv": [
+   "python3",
+   "-m",
+   "livedesk.cli",
+   "transcribe-test",
+   "--model",
+   "base.en",
+   "--out",
+   "benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/B-stt-base/base.en.json"
+  ],
+  "exit_status": 0,
+  "duration_s": 147.1,
+  "resources": {
+   "available": true,
+   "wall_s": 147.1,
+   "cpu_s": 1.24,
+   "cpu_percent_of_one_core_mean": 0.8,
+   "rss_mb_peak": 558.1,
+   "rss_mb_mean": 371.6,
+   "processes_peak": 2,
+   "samples": 291,
+   "note": "this process and all descendants (e.g. Chromium); sampled every 0.5 s"
+  }
+ },
+ {
+  "id": "B-vad",
+  "category": "B",
+  "ablation": "VAD: energy vs Silero",
+  "argv": [
+   "python3",
+   "-m",
+   "livedesk.evaluation.vad_compare",
+   "--out",
+   "benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/B-vad/vad_compare.json"
+  ],
+  "exit_status": 0,
+  "duration_s": 24.5,
+  "resources": {
+   "available": true,
+   "wall_s": 24.48,
+   "cpu_s": 0.18,
+   "cpu_percent_of_one_core_mean": 0.7,
+   "rss_mb_peak": 174.0,
+   "rss_mb_mean": 160.8,
+   "processes_peak": 2,
+   "samples": 48,
+   "note": "this process and all descendants (e.g. Chromium); sampled every 0.5 s"
+  }
+ },
+ {
+  "id": "D-voice",
+  "category": "D",
+  "ablation": "STT model size and noise on the voice-to-task path",
+  "argv": [
+   "python3",
+   "-m",
+   "livedesk.evaluation.voice_eval",
+   "--tts-reps",
+   "5",
+   "--out",
+   "benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/D-voice/voice_eval.json"
+  ],
+  "exit_status": 0,
+  "duration_s": 134.9,
+  "resources": {
+   "available": true,
+   "wall_s": 134.86,
+   "cpu_s": 1.07,
+   "cpu_percent_of_one_core_mean": 0.8,
+   "rss_mb_peak": 618.0,
+   "rss_mb_mean": 461.6,
+   "processes_peak": 2,
+   "samples": 266,
+   "note": "this process and all descendants (e.g. Chromium); sampled every 0.5 s"
+  }
+ },
+ {
+  "id": "D-echo",
+  "category": "D",
+  "ablation": "echo filter across simulated acoustic paths",
+  "argv": [
+   "python3",
+   "-m",
+   "livedesk.evaluation.echo_eval",
+   "--out",
+   "benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/D-echo/echo_eval.json"
+  ],
+  "exit_status": 0,
+  "duration_s": 37.0,
+  "resources": {
+   "available": true,
+   "wall_s": 36.95,
+   "cpu_s": 0.32,
+   "cpu_percent_of_one_core_mean": 0.9,
+   "rss_mb_peak": 595.5,
+   "rss_mb_mean": 511.7,
+   "processes_peak": 2,
+   "samples": 72,
+   "note": "this process and all descendants (e.g. Chromium); sampled every 0.5 s"
+  }
+ }
+]
