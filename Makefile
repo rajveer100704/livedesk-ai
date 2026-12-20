@@ -4,7 +4,7 @@ sync:
 	uv sync
 
 sync-all:
-	uv sync --extra desktop --extra anthropic --extra browser --extra otel --extra audio
+	uv sync --all-extras   # the same set CI tests: desktop, anthropic, server, browser, audio, stt, otel
 
 setup-browser:
 	scripts/setup_browser.sh

@@ -33,9 +33,9 @@
 | P9 | P1 | Production web client (sign-in, sessions, live session view, approvals, e-stop, audit) | done | real Chromium + real uvicorn end to end (1); v0.1 UI XSS (1) | `server/static/`; D-039 (no Next.js: strict CSP); C24 fixed in the v0.1 UI; innerHTML mutation caught; 6/6 repeated runs pass | — |
 | P10 | P1 | Containers, compose, Fly.io config, startup validation, worker boundary | done (not deployed) | deploy-config invariants (5), settings (13), SIGTERM (1), sandbox (unit 2, real 1), process isolation (unit 4, real 1) | Dockerfile, compose.yaml, fly.toml, .env.example; D-040; docs/DEPLOYMENT.md; hadolint clean; compose-spec valid; allowlisted build replay; runtime replay on PostgreSQL 16.16 (healthcheck, migrate, SIGTERM 143, JSON logs, no password); Chromium sandbox now on | Docker not installed: image build, container sandbox, `compose up` untested; Fly deploy needs owner + billing |
 | P11 | P1 | Observability: correlation ids, server and runtime metrics, /metrics, diagnostics, session_metrics audit | done | observability (6), metrics (2) | server/observability.py; D-041; docs/OBSERVABILITY.md; p99 and gauges; VAD time and audio queue depth; action executed/rejected counted; mutations caught | — |
-| P12–P13 | P1 | Categorised v0.2 benchmarks and ablations | todo | | | Real categories need the owner, a key or billing |
-| P14 | P1 | Threat model, security tests, privacy and retention policies | todo | | | — |
-| P15–P18 | P2 | Test strategy, docs set, submission package, CI/CD | todo | | | — |
+| P12–P13 | P1 | Categorised v0.2 benchmarks and ablations | done for A, B, D | harness (6), claims (4 per committed run; 3 mutations caught) | `benchmarks/results/v0.2/runs/20261220T1055Z-526396d44/`: commit 526396d, clean tree, 8/8 steps exit 0, 400/400 end-to-end trials; SUMMARY.json (244 values traced to raw files), MANIFEST SHA-256, REPORT.md; `submission/06-benchmarks.md`. RSS memory figures corrected to PSS (D-037 note). Per-step CPU in that run is invalid (child CPU omitted; sampler fixed, noted in REPORT) | C: owner with a microphone. E: API key and budget. F: deployment and billing |
+| P14 | P1 | Threat model, security tests, privacy and retention policies | done | security (6 × SQLite/PostgreSQL), egress (3, real Chromium), flags (1), mock summary (4) | docs/SECURITY.md, docs/PRIVACY.md, SECURITY.md; instruction rate limit and `admin purge` (both mutation-checked); D-042: WebSocket + WebRTC egress found and closed with Chromium network flags + WebSocket routing, each layer verified alone | Egress is a browser-level boundary: no OS network namespace; no external pen test |
+| P15–P18 | P2 | Test strategy, docs set, submission package, CI/CD | done (submission); CI unchanged | full suite 444 passed, 1 skipped (expected) with PostgreSQL; ruff, mypy, pip-audit 2.9.0, bandit 1.8.6 clean | `submission/` (12 sections, 8 real screenshots from the running client, mock labelled); the screenshots found the mock's false "clicked" summary after a denial (fixed) | Real-microphone and live-model journeys are owner actions |
 | P21 | P2 | Release (v0.2.0, or an rc if blockers remain) | todo | | | — |
 
 ## Log
@@ -82,3 +82,23 @@
   * `PlaywrightSurface` accepts a shared browser and then closes only its own
     context.
   * P6.2 (extra actions) is deferred until after the control plane.
+* 2026-12-20: P12–P13, P14, P15–P18.
+  * The benchmark suite at commit 526396d ran to completion (63 min, 8 steps, all
+    exit 0). No rerun was needed. Raw data is untouched: the claims test mutations
+    ran on a copy.
+  * Found: the resource sampler omitted the CPU of exited child processes, so that
+    run's per-step CPU is invalid. The sampler is fixed, and the report says so.
+  * Found: Piper synthesis is non-deterministic, so category D varies between
+    runs. Documented, with the earlier runs' differing values.
+  * Found and fixed, D-042: page script could reach other hosts by WebSocket and
+    WebRTC UDP, because request routing does not see either. Chromium network
+    flags (a dead proxy, no non-proxied UDP, no DNS) and WebSocket routing now
+    stop both.
+  * Found and fixed: after a denied approval, the mock planner summarised the task
+    as done ("Delete all files clicked").
+  * Added the instruction rate limit (`LIVEDESK_INSTRUCTIONS_PER_MINUTE`) and
+    `livedesk admin purge`.
+  * Memory figures are now PSS: 335 MB (contexts) and 575 MB (processes) for 3
+    sessions, replacing the 757 / 1,631 MB RSS sums.
+  * v0.2.0 is not released: the live-model, real-microphone and cloud categories
+    remain owner actions.

@@ -13,12 +13,26 @@ and execution as **four concurrent loops**. Each action is checked against the
 live screen and the user's *current* intent at the moment it is admitted for
 execution, and is rejected if anything relevant has changed.
 
-> **Status:** a research and engineering prototype, complete through its planned
-> phases. 266 automated tests pass, including real-Chromium tests. All latency
-> results use a **deterministic mock model** and **synthetic audio**. A real
-> Claude model and a microphone are supported in code but have **not** been run.
-> LiveDesk does not control the desktop or arbitrary applications. See
-> [What is validated, and how](#what-is-validated-and-how).
+> **Status (branch `v0.2-dev`):** v0.2 adds:
+> * real local speech: microphone capture, Silero VAD, faster-whisper STT and
+>   Piper TTS;
+> * a multi-user control plane with a web client, PostgreSQL and a persisted audit;
+> * deployment artifacts (container, compose, Fly.io config);
+> * observability;
+> * categorised benchmarks with provenance;
+> * a threat model.
+>
+> It is **locally runnable and cloud-deployable, but not deployed**.
+>
+> What has not been run:
+> * a live paid model (the planner in every result is a deterministic mock, not AI);
+> * a person speaking into a real microphone;
+> * a container build (Docker is unavailable here).
+>
+> Start with the [submission package](submission/README.md); what is real and what
+> is simulated is listed in [submission/05](submission/05-real-vs-simulated.md).
+> The sections below describe the runtime as of v0.1.0 (the public tag) unless
+> marked.
 
 ## The problem
 
@@ -107,7 +121,7 @@ git clone https://github.com/rajveer100704/livedesk-ai.git && cd livedesk-ai
 make sync-all        # .venv with core + dev deps + extras: desktop (mss), anthropic, browser (playwright), otel
 make setup-browser   # Playwright's Chromium; on Linux, any missing system libraries are unpacked
                      # into .local-libs/ (git-ignored) without sudo, via apt-get download
-make check           # ruff + format check + mypy --strict + all 266 tests
+make check           # ruff + format check + mypy --strict + the full test suite
 uv run livedesk demo --scenario interrupt
 ```
 
@@ -218,7 +232,7 @@ the live API**.
 make test        # default suite: unit + integration, offline and deterministic (FakeClock)
 make test-stress # opt-in real-time stress tests
 make test-browser  # opt-in real-Chromium tests (needs setup-browser)
-make test-all    # everything: 266 tests
+make test-all    # everything except hardware tests
 make check       # lint + format check + mypy --strict + everything
 ```
 
@@ -242,6 +256,12 @@ The methodology is in decision D-031 (`docs/DECISIONS.md`); profiling is in
 ---
 
 ## Benchmark results
+
+v0.2 results, by category (A synthetic, B recorded speech, D local speech engines;
+C, E and F are not run), are in
+[submission/06-benchmarks.md](submission/06-benchmarks.md) and
+`benchmarks/results/v0.2/`. The section below is the **v0.1** architecture
+comparison, kept as the historical baseline.
 
 All numbers were measured on 2026-12-19 (AMD Ryzen 5 7530U, 4 vCPUs, WSL2,
 Python 3.12.3). There were 30 paired trials per scenario and surface, after 2
@@ -336,11 +356,12 @@ in-process synthetic GUI.
 | Implemented and tested locally (deterministic, `FakeClock`) | Core engine; the four loops; intent versions and barge-in; freshness validation and atomic admission; risk, approvals and e-stop; audit chain; metrics; OpenTelemetry bridge; spoken prompts through the TTS contract; UI server security; sequential baseline; benchmark tooling |
 | Tested through real Chromium | Capture, DOM snapshot and hit-test; network sandbox (off-origin requests aborted); search flow; stale click under a modal; dangerous-click denial; bounded close with no leaked processes; the 30-pair browser benchmark |
 | Tested only with the mock model | All end-to-end runs, demos and benchmarks. The Claude adapter is tested offline only, against a mocked HTTP transport: request shape, streaming, error mapping, and no key leaks |
-| Tested only with synthetic audio | VAD → STT → intent. The waveforms are scripted, and STT is `ScriptedSTT` |
-| Supported in code, never run on hardware or with credentials | Real Claude calls (`--model anthropic`); microphone capture (`SoundDeviceCapture`, needs `sounddevice` and PortAudio, and no STT provider exists for it) |
+| Tested only with synthetic audio (v0.1) | VAD → STT → intent. The waveforms are scripted, and STT is `ScriptedSTT` |
+| v0.2: real local speech engines | faster-whisper STT on recorded human speech (LibriSpeech) and on Piper speech; Silero VAD; Piper TTS to a silent sink, and to a real device at volume 0 |
+| Supported in code, never run with credentials or a person | Real Claude calls (`--model anthropic`); microphone capture with a person speaking (device enumeration and silent playback were run) |
 | Capture only | Desktop screen capture via `mss` (verified on a real display under WSLg) |
 | Not implemented, by design | Desktop or OS actuation (D-026); shell, file or code tools; navigation outside the sandbox allowlist |
-| Not implemented | A real STT or TTS engine (D-025); Silero VAD (D-024); speculative planning on partial transcripts |
+| Not implemented | Speculative planning on partial transcripts. (A real STT or TTS engine and Silero VAD, absent in v0.1, were added in v0.2: D-033 to D-035) |
 
 ## Security model
 
@@ -449,7 +470,12 @@ benchmarks/results/  synthetic/, browser/, profile/, superseded/
 | Document | Contents |
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Design as built, invariants, and the test that enforces each |
-| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Decision records (D-001…D-032), assumptions, resolved questions |
+| [`submission/`](submission/README.md) | v0.2 submission package: overview, architecture, real vs simulated, benchmarks, security, deployment, limitations, reproduction, owner actions, screenshots |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Decision records (D-001 onwards), assumptions, resolved questions |
+| [`docs/V020_IMPLEMENTATION_PLAN.md`](docs/V020_IMPLEMENTATION_PLAN.md) | v0.2 task status, evidence and blockers |
+| [`docs/API.md`](docs/API.md), [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) | v0.2 control plane: HTTP/WebSocket API, deployment and rollback, logs and metrics |
+| [`docs/SECURITY.md`](docs/SECURITY.md), [`docs/PRIVACY.md`](docs/PRIVACY.md) | Threat model with tests per threat; data retention |
+| [`docs/AUDIO_PIPELINE.md`](docs/AUDIO_PIPELINE.md), [`docs/MODEL_INTEGRATION.md`](docs/MODEL_INTEGRATION.md), [`docs/BROWSER_WORKERS.md`](docs/BROWSER_WORKERS.md) | v0.2 speech, model and browser-worker design |
 | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) | Profiling and measurement-driven fixes |
 | [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) | Phase plan and record |
 | [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md) | The original project specification the work answers |
@@ -458,7 +484,11 @@ benchmarks/results/  synthetic/, browser/, profile/, superseded/
 
 ## Hosting
 
-LiveDesk runs locally. It is **not** deployed as a hosted service, and the
+**v0.2:** a container image, a compose stack with PostgreSQL, and a Fly.io
+configuration are prepared and statically verified. **Nothing is deployed**, and
+there is no public URL ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+
+v0.1 (historical): LiveDesk ran locally only. The
 [project site](https://rajveer100704.github.io/livedesk-ai/) is static
 documentation only. A hosted version would need:
 * a per-user isolated browser sandbox (a container or VM per session);
@@ -466,7 +496,15 @@ documentation only. A hosted version would need:
 * authenticated sessions in place of the local token;
 * a validated real-model integration, with cost controls.
 
-None of these exists yet.
+v0.2 added:
+* authenticated sessions;
+* a browser context or Chromium process per session;
+* pre-call model cost caps.
+
+Still missing:
+* a container per session;
+* browser-side microphone streaming;
+* a live-validated model.
 
 ## Contributing
 
