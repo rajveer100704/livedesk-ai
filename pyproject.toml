@@ -63,7 +63,7 @@ dev = [
     "hypothesis>=6",
     "ruff>=0.6",
     "mypy>=1.11",
-    "httpx>=0.27,<1",  # Starlette's TestClient (server tests)
+    "httpx2>=2.18,<3",  # Starlette's TestClient (server tests); plain httpx is deprecated there
 ]
 
 [build-system]

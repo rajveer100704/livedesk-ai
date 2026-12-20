@@ -114,6 +114,9 @@ jobs:
       - name: Install (locked, server extra)
         run: uv sync --locked --extra server
       - name: Server and migration tests (SQLite and PostgreSQL; none may skip)
+        # explicit `shell: bash` gives -o pipefail, so a pytest failure is not hidden by tee
+        shell: bash
         run: |
-          uv run pytest tests/server -rs | tee pytest-out.txt
+          uv run pytest tests/server -rs -v | tee pytest-out.txt
           ! grep -q SKIPPED pytest-out.txt
+          grep -q "\[postgres\] PASSED" pytest-out.txt  # the PostgreSQL runs really happened
