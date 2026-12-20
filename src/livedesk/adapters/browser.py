@@ -121,6 +121,29 @@ def _decode_rgb(raw: bytes) -> Image.Image:
     return image if image.mode == "RGB" else image.convert("RGB")
 
 
+def chromium_sandbox() -> bool:
+    """Chromium's own renderer sandbox: on unless LIVEDESK_CHROMIUM_SANDBOX=0.
+
+    Playwright turns it off by default. LiveDesk turns it on (v0.2, docs/SECURITY.md)
+    because the browser loads untrusted pages. It needs unprivileged user
+    namespaces. Where those are blocked, launching fails with a clear error and
+    never falls back silently: switching the sandbox off is an explicit choice.
+    """
+    v = os.environ.get("LIVEDESK_CHROMIUM_SANDBOX", "1").strip().lower()
+    return v not in {"0", "false", "no", "off"}
+
+
+def sandbox_hint(exc: BaseException, sandbox: bool) -> str:
+    first = (str(exc).splitlines() or [""])[0][:300]
+    if not sandbox:
+        return first
+    return (
+        f"{first}. Chromium's sandbox is enabled and needs unprivileged user namespaces: "
+        "allow them, or set LIVEDESK_CHROMIUM_SANDBOX=0 to run without it (weaker "
+        "isolation; see docs/SECURITY.md)"
+    )
+
+
 def _browser_env() -> dict[str, str] | None:
     """Add project-local Chromium libraries (scripts/setup_browser.sh) if present."""
     libs = os.environ.get("LIVEDESK_BROWSER_LIBS")
@@ -180,14 +203,16 @@ class PlaywrightSurface:
                 "the browser surface needs the 'browser' extra: scripts/setup_browser.sh"
             ) from exc
         self._pw = await async_playwright().start()
+        sandbox = chromium_sandbox()
         try:
             self._browser = await self._pw.chromium.launch(
-                headless=self._headless, env=_browser_env()
+                headless=self._headless, env=_browser_env(), chromium_sandbox=sandbox
             )
         except Exception as exc:
             await self._pw.stop()
             raise CaptureError(
-                f"cannot launch Chromium ({exc}); run scripts/setup_browser.sh"
+                f"cannot launch Chromium ({sandbox_hint(exc, sandbox)}); "
+                "see scripts/setup_browser.sh"
             ) from exc
         await self._open_context(self._browser)
 

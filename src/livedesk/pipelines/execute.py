@@ -58,7 +58,7 @@ from livedesk.core.clock import Clock, seconds_to_ns
 from livedesk.core.events import Event, EventBus, EventKind
 from livedesk.core.frames import Frame
 from livedesk.core.intent import AdmissionVerdict, IntentState
-from livedesk.core.metrics import MetricsRegistry, Stage
+from livedesk.core.metrics import Count, MetricsRegistry, Stage
 from livedesk.core.state import ExecutionState, OperatingMode, SafetyState
 from livedesk.core.timeouts import cancel_and_drain, with_timeout
 from livedesk.perception.fingerprint import region_changed
@@ -510,6 +510,7 @@ class ExecutionLoop:
     # -- bookkeeping ---------------------------------------------------------------------
 
     def _finish(self, p: ActionProposal, result: str, t0: int) -> None:
+        self._metrics.counter(Count.ACTIONS_EXECUTED).inc()
         ms = (self._clock.now_ns() - t0) / 1e6
         self._state.update(
             lambda s: replace(
@@ -561,6 +562,7 @@ class ExecutionLoop:
 
     def _reject(self, p: ActionProposal, reason: str, detail: str = "") -> None:
         self._metrics.counter(f"action.rejected.{reason}").inc()
+        self._metrics.counter(Count.ACTIONS_REJECTED).inc()
         self._state.update(
             lambda s: replace(
                 s,

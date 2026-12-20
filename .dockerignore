@@ -1,0 +1,12 @@
+# Allowlist: only what the image build needs. Everything else (the .git directory,
+# .env files, local databases, recordings, caches, .local-libs) never enters the
+# build context.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!NOTICE
+!src/
+**/__pycache__
+**/*.pyc

@@ -161,3 +161,64 @@ async def test_owner_is_required() -> None:
     _clock, mgr, _ = make()
     with pytest.raises(ValueError, match="owner required"):
         await mgr.create("")
+
+
+def make_process() -> tuple[BrowserSessionManager, list[FakeBrowser], list[FakeBrowser]]:
+    browsers: list[FakeBrowser] = []
+    stopped: list[FakeBrowser] = []
+
+    async def launcher() -> tuple[Browser, Callable[[], Awaitable[None]]]:
+        b = FakeBrowser()
+        browsers.append(b)
+
+        async def stop() -> None:
+            stopped.append(b)
+
+        return b, stop
+
+    mgr = BrowserSessionManager(FakeClock(), SessionLimits(max_per_owner=2), launcher=launcher,
+                                surface_factory=FakeSurface, isolation="process")  # fmt: skip
+    return mgr, browsers, stopped
+
+
+@pytest.mark.asyncio
+async def test_process_isolation_gives_each_session_its_own_browser() -> None:
+    mgr, browsers, stopped = make_process()
+    a = await mgr.create("alice")
+    b = await mgr.create("bob")
+    assert isinstance(a.surface, FakeSurface) and isinstance(b.surface, FakeSurface)
+    assert len(browsers) == 2 and mgr.launches == 2
+    assert a.surface.browser is not b.surface.browser
+    await mgr.close("alice", a.session_id)
+    assert browsers[0].closed and stopped == [browsers[0]]  # its process is stopped
+    assert not browsers[1].closed
+    await mgr.shutdown()
+    assert stopped == browsers
+
+
+@pytest.mark.asyncio
+async def test_process_isolation_a_crash_loses_only_that_users_session() -> None:
+    mgr, browsers, stopped = make_process()
+    a = await mgr.create("alice")
+    b = await mgr.create("bob")
+    browsers[0].connected = False  # alice's Chromium crashed
+    await mgr.reap()
+    assert mgr.crashes == 1 and stopped == [browsers[0]]  # its driver is cleaned up
+    with pytest.raises(SessionNotFoundError):
+        mgr.get("alice", a.session_id)
+    assert mgr.get("bob", b.session_id) is b
+
+
+@pytest.mark.asyncio
+async def test_shared_browser_crash_is_counted() -> None:
+    _clock, mgr, browsers = make(max_per_owner=2)
+    await mgr.create("alice")
+    await mgr.create("bob")
+    browsers[0].connected = False
+    await mgr.reap()
+    assert mgr.crashes == 2 and mgr.count() == 0
+
+
+def test_unknown_isolation_mode_is_refused() -> None:
+    with pytest.raises(ValueError, match="isolation"):
+        BrowserSessionManager(FakeClock(), isolation="thread")  # type: ignore[arg-type]

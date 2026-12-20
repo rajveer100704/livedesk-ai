@@ -108,6 +108,7 @@ class LatencySummary:
     p90_ms: float | None
     p95_ms: float | None
     max_ms: float | None
+    p99_ms: float | None = None  # v0.2; last so positional v0.1 construction still works
 
 
 def nearest_rank_percentile(sorted_samples: list[int], pct: float) -> int:
@@ -179,17 +180,35 @@ class LatencyRecorder:
             p90_ms=ns_to_ms(nearest_rank_percentile(s, 90)),
             p95_ms=ns_to_ms(nearest_rank_percentile(s, 95)),
             max_ms=ns_to_ms(s[-1]),
+            p99_ms=ns_to_ms(nearest_rank_percentile(s, 99)),
         )
 
 
+class Gauge:
+    """A value that goes up and down (queue depth, active connections)."""
+
+    __slots__ = ("name", "value")
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.value: float = 0
+
+    def set(self, value: float) -> None:
+        self.value = value
+
+    def add(self, n: float) -> None:
+        self.value += n
+
+
 class MetricsRegistry:
-    """Named counters and latency recorders for one session."""
+    """Named counters, gauges and latency recorders for one session."""
 
     def __init__(self, clock: Clock, *, max_samples: int = DEFAULT_MAX_SAMPLES) -> None:
         self.clock = clock
         self._max_samples = max_samples
         self._counters: dict[str, Counter] = {}
         self._latencies: dict[str, LatencyRecorder] = {}
+        self._gauges: dict[str, Gauge] = {}
 
     def counter(self, name: str) -> Counter:
         if name in self._latencies:
@@ -198,6 +217,14 @@ class MetricsRegistry:
         if c is None:
             c = self._counters[name] = Counter(name)
         return c
+
+    def gauge(self, name: str) -> Gauge:
+        if name in self._counters or name in self._latencies:
+            raise ValueError(f"metric {name!r} already exists with another type")
+        g = self._gauges.get(name)
+        if g is None:
+            g = self._gauges[name] = Gauge(name)
+        return g
 
     def latency(self, name: str) -> LatencyRecorder:
         if name in self._counters:
@@ -232,5 +259,12 @@ class MetricsRegistry:
         """Plain-data view (dicts, ints, floats, None) for UI/JSON serialisation."""
         return {
             "counters": {n: c.value for n, c in sorted(self._counters.items())},
+            "gauges": {n: g.value for n, g in sorted(self._gauges.items())},
             "latencies": {n: asdict(r.summary()) for n, r in sorted(self._latencies.items())},
         }
+
+    def recorders(self) -> dict[str, LatencyRecorder]:
+        return dict(self._latencies)
+
+    def counters(self) -> dict[str, int]:
+        return {n: c.value for n, c in self._counters.items()}

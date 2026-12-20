@@ -19,15 +19,19 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import logging
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
 from livedesk.adapters.browser_sessions import BrowserSessionManager, SessionLimitError
+from livedesk.core.clock import MonotonicClock
 from livedesk.core.state import OperatingMode
 from livedesk.runtime import Runtime, RuntimeConfig
 from livedesk.server.db import Store
+from livedesk.server.observability import REQUEST_ID, SESSION_ID, USER_ID, ServerMetrics
 from livedesk.server.settings import ServerSettings
 
 log = logging.getLogger(__name__)
@@ -71,8 +75,10 @@ class AgentManager:
         *,
         browsers: BrowserSessionManager | None = None,
         runtime_options: dict[str, Any] | None = None,
+        metrics: ServerMetrics | None = None,
     ) -> None:
         self.settings = settings
+        self.metrics = metrics or ServerMetrics(MonotonicClock())
         self.store = store
         self.browsers = browsers
         self._runtime_options = runtime_options or {}  # tests: clock, model
@@ -95,10 +101,12 @@ class AgentManager:
         st = self.settings
         async with self._lock:
             if self.count(owner) >= st.max_sessions_per_user:
+                self.metrics.registry.counter("sessions.refused").inc()
                 raise AgentLimitError(
                     f"at most {st.max_sessions_per_user} live session(s) per user"
                 )
             if self.count() >= st.max_agent_sessions:
+                self.metrics.registry.counter("sessions.refused").inc()
                 raise AgentLimitError("the server is at its session limit; try again later")
             sid = str(uuid.uuid4())
             surface: Any = None
@@ -129,7 +137,18 @@ class AgentManager:
                 raise
             session = AgentSession(sid, owner, rt, st.surface, st.model, bsid)
             self._sessions[sid] = session
-            session.task = asyncio.create_task(self._run(session), name=f"agent:{sid[:8]}")
+            # the whole runtime task tree logs with this session's and user's ids
+            ctx = contextvars.copy_context()
+            ctx.run(SESSION_ID.set, sid)
+            ctx.run(USER_ID.set, owner)
+            ctx.run(REQUEST_ID.set, None)  # the session outlives the request that made it
+            session.task = asyncio.create_task(
+                self._run(session), name=f"agent:{sid[:8]}", context=ctx
+            )
+            self.metrics.registry.counter("sessions.created").inc()
+            self.metrics.registry.gauge("sessions.live").set(self.count())
+            ctx.run(log.info, "agent session started",
+                    extra={"surface": st.surface, "model": st.model})  # fmt: skip
             return session
 
     async def _run(self, s: AgentSession) -> None:
@@ -147,12 +166,32 @@ class AgentManager:
         finally:
             flusher.cancel()
             await asyncio.gather(flusher, return_exceptions=True)
+            self._record_end(s, reason)
             with contextlib.suppress(Exception):
                 await self._flush(s)
                 await self.store.end_agent_session(s.id, reason)
             await self._release_browser(s.owner, s.browser_session)
             self._sessions.pop(s.id, None)
+            self.metrics.registry.gauge("sessions.live").set(self.count())
             s.ended.set()
+
+    def _record_end(self, s: AgentSession, reason: str) -> None:
+        """Per-session metrics into the audit (persisted) and into the server totals."""
+        usage = _usage(s.runtime)
+        try:
+            s.runtime.audit.append(
+                "session_metrics", model=s.model, end_reason=reason,
+                metrics=s.runtime.metrics.snapshot(), model_usage=usage,
+            )  # fmt: skip
+        except Exception as exc:  # never let bookkeeping block the shutdown path
+            log.warning("could not record session metrics: %r", exc)
+        self.metrics.absorb(s.runtime.metrics, usage, s.model)
+        kind = "crashed" if reason.startswith("crashed") else _slug(reason)
+        self.metrics.registry.counter(f"sessions.ended.{kind}").inc()
+        log.info("agent session ended", extra={"end_reason": reason})
+
+    def live_metrics(self) -> list[tuple[Any, dict[str, Any] | None, str]]:
+        return [(s.runtime.metrics, _usage(s.runtime), s.model) for s in self._sessions.values()]
 
     async def _flush(self, s: AgentSession) -> None:
         records = s.runtime.audit.records[s.flushed :]
@@ -175,7 +214,11 @@ class AgentManager:
 
     async def stop(self, owner: str, sid: str, reason: str = "stopped by user") -> None:
         s = self.get(owner, sid)
-        s.runtime.stop(reason)
+        token = SESSION_ID.set(s.id)  # the runtime's stop log belongs to this session
+        try:
+            s.runtime.stop(reason)
+        finally:
+            SESSION_ID.reset(token)
         await s.ended.wait()
 
     async def shutdown(self) -> None:
@@ -187,3 +230,13 @@ class AgentManager:
             for t in pending:
                 t.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
+
+
+def _usage(rt: Runtime) -> dict[str, Any] | None:
+    meter = getattr(rt.model, "meter", None)
+    return dict(meter.snapshot()) if meter is not None else None
+
+
+def _slug(reason: str) -> str:
+    """A bounded metric label from a stop reason."""
+    return "_".join(re.findall(r"[a-z0-9]+", reason.lower()))[:32] or "unknown"

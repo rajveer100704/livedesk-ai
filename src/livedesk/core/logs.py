@@ -70,10 +70,15 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(out, default=str)
 
 
-def configure_logging(level: str = "INFO", stream: TextIO | None = None) -> logging.Handler:
-    """Install a redacting JSON handler on the root logger. Returns the handler."""
+def configure_logging(
+    level: str = "INFO", stream: TextIO | None = None, fmt: str = "json"
+) -> logging.Handler:
+    """Install a redacting handler on the root logger: JSON lines, or ``fmt="text"``."""
     handler = logging.StreamHandler(stream or sys.stderr)
-    handler.setFormatter(JsonFormatter())
+    handler.setFormatter(
+        JsonFormatter() if fmt != "text"
+        else logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    )  # fmt: skip
     handler.addFilter(RedactingFilter())
     root = logging.getLogger()
     root.addHandler(handler)

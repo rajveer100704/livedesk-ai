@@ -80,9 +80,18 @@ class ListenLoop:
 
     async def _pump(self) -> None:
         chunks = self._metrics.counter("listen.audio.chunks")
+        vad_time = self._metrics.latency("listen.vad.process")  # VAD cost per 20 ms chunk
+        depth = self._metrics.gauge("listen.audio.queue_depth")
+        buffer = getattr(self._audio, "buffer", None)
+        clock = self._metrics.clock
         while (chunk := await self._audio.read()) is not None:
             chunks.inc()
-            for ev in self._vad.process(chunk):
+            if buffer is not None:
+                depth.set(len(buffer))
+            t0 = clock.now_ns()
+            vad_events = self._vad.process(chunk)
+            vad_time.record_interval(t0, clock.now_ns())
+            for ev in vad_events:
                 if ev.kind is VadEventKind.START:
                     if self._echo is not None and self._echo.suppress_start(ev.t_ns):
                         self._muted = True

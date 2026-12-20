@@ -750,3 +750,71 @@ reasoning comes from Next.js's documented CSP guidance; it was not measured here
 The client is instead plain ES modules served by the control plane from its own
 origin. That keeps one origin, `SameSite=Strict` cookies, `script-src 'self'`, and
 no npm dependency tree in the runtime.
+
+### D-040: Deployment: one image, migrations as a release step, sandboxed Chromium
+**Status:** accepted, implemented (v0.2, P10). Not deployed.
+**Decision:**
+* **Image:** a two-stage image. Base images are pinned by digest, Python packages
+  come from `uv.lock`, and Chromium is the build pinned by Playwright. It runs as a
+  non-root user with tini as PID 1.
+* **Compose:** PostgreSQL on an internal network, a one-shot `migrate` service, and
+  a hardened app (read-only root, no capabilities, `no-new-privileges`, resource
+  limits).
+* **Fly.io:** `release_command` migrations and a single auto-stopping Machine.
+* **Startup validation:** `livedesk serve` refuses unsafe configurations, such as
+  plain-http origins with Secure cookies, insecure cookies on a non-local origin,
+  `anthropic` without an explicit budget, or a short metrics token. It logs a
+  redacted configuration line at startup.
+* **Database URLs:** provider forms (`postgres://`, `sslmode`) are normalised.
+* **Throttle address:** taken from `LIVEDESK_CLIENT_IP_HEADER`, a header the edge
+  proxy overwrites, never from a trusted-everything `X-Forwarded-For`.
+* **Chromium's sandbox is on by default** (`LIVEDESK_CHROMIUM_SANDBOX`). Playwright
+  defaults it off, and all v0.1 launches ran with `--no-sandbox`. A failed sandboxed
+  launch is an error that names the explicit opt-out; it never silently falls back.
+* **Browser isolation:** `LIVEDESK_BROWSER_ISOLATION=process` gives each session its
+  own Chromium. The default stays `context`.
+
+**Why:** reproducible, least-privilege artifacts. A worker boundary that is honest
+about what it does not isolate. Configuration mistakes caught before they serve
+traffic.
+
+**Verified:** see docs/DEPLOYMENT.md, which lists what was not verified without
+Docker. The checks were:
+* hadolint;
+* compose-spec schema validation;
+* an allowlisted build replay;
+* a runtime replay on PostgreSQL 16.16 using the image's commands and healthcheck;
+* real-Chromium tests for the sandbox (fails if the default is off) and for process
+  isolation;
+* a SIGTERM test that fails without the shutdown hook.
+
+**Not covered:** a container or VM per user (future worker protocol), and the
+sandbox under Docker's default seccomp profile.
+
+### D-041: Observability: context-variable correlation, merged-sample quantiles, gated metrics
+**Status:** accepted, implemented (v0.2, P11)
+**Decision:**
+* **Correlation ids:** `request_id`, `session_id` and `user_id` are context
+  variables, added to every log record by a filter. Each session's runtime task tree
+  runs in a copied context.
+* **Server metrics:** they fold in every session's runtime metrics. Counters are
+  summed and latency samples merged, so quantiles are correct. Latency summaries
+  gain p99, and the registry gains gauges.
+* **Exposition:** Prometheus text or JSON at `/metrics`, behind a bearer token; the
+  endpoint is absent without one.
+* **Per-session record:** a `session_metrics` audit record for every ended session.
+* **Execution counters:** `action.executed` and `action.rejected` are now counted.
+  They were defined in v0.1 but never incremented.
+
+**Why:** per-stage timings and failure counts must be readable per session and
+across sessions, without logging secrets or exposing an unauthenticated
+information endpoint.
+
+**Verified:** tests cover:
+* correlation on real log records, including the runtime's own loggers;
+* the absence of the password, token and username from log output;
+* metrics access control;
+* the quantile merge;
+* the persisted record.
+
+Mutations removing the session context or the token check each fail a test.

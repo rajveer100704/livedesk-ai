@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -324,7 +325,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in ("serve", "db", "admin"):
         from livedesk.server.cli import run as server_run
 
-        configure_logging("INFO" if args.cmd == "serve" else "WARNING", sys.stderr)
+        if args.cmd == "serve":
+            configure_logging(
+                os.environ.get("LIVEDESK_LOG_LEVEL", "INFO").upper(), sys.stderr,
+                fmt=os.environ.get("LIVEDESK_LOG_FORMAT", "json").lower(),
+            )  # fmt: skip
+        else:
+            configure_logging("WARNING", sys.stderr)
         return server_run(args)
     if args.cmd == "tts-test":
         configure_logging("WARNING", sys.stderr)

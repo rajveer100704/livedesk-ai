@@ -1,0 +1,55 @@
+# Fly.io configuration for the LiveDesk control plane. NOT DEPLOYED: deploying creates
+# billable resources and needs the owner's account (docs/DEPLOYMENT.md).
+#
+# Before the first deploy:
+#   1. set `app` below and LIVEDESK_ALLOWED_ORIGINS to https://<app>.fly.dev
+#   2. fly postgres create  &&  fly postgres attach   (sets the DATABASE_URL secret)
+#   3. fly deploy           (release_command applies migrations first)
+#   4. fly ssh console -C "livedesk admin create-user alice"
+app = "livedesk-change-me"
+primary_region = "ams"
+kill_signal = "SIGTERM"
+kill_timeout = 30                    # live sessions stop and flush their audit (20 s budget)
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  release_command = "livedesk db upgrade"
+  strategy = "immediate"             # one Machine: see [http_service] below
+
+[env]
+  LIVEDESK_ALLOWED_ORIGINS = "https://livedesk-change-me.fly.dev"
+  LIVEDESK_INSECURE_COOKIES = "0"
+  LIVEDESK_CLIENT_IP_HEADER = "fly-client-ip"   # set by Fly's proxy, not by clients
+  LIVEDESK_SURFACE = "synthetic"
+  LIVEDESK_BROWSER_ISOLATION = "process"
+  LIVEDESK_SERVER_MODEL = "mock"                # anthropic is billed: set it deliberately
+  LIVEDESK_MAX_AGENT_SESSIONS = "2"
+  LIVEDESK_MAX_SESSIONS_PER_USER = "1"
+  LIVEDESK_LOG_FORMAT = "json"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # Agent sessions live in one process's memory, so run exactly one Machine
+  # (`fly scale count 1`). Stopping it when idle keeps the cost at zero while
+  # unused. It never stops under an open WebSocket.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 50
+    hard_limit = 100
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/readyz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"                     # synthetic surface; use 2gb or more for LIVEDESK_SURFACE=browser

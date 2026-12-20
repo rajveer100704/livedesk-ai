@@ -28,7 +28,7 @@ import logging
 import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from livedesk.core.clock import Clock
 
@@ -79,20 +79,26 @@ class BrowserSession:
     surface: Surface
     created_ns: int
     last_used_ns: int
+    # isolation="process": the session's own Chromium, and how to stop it
+    browser: Browser | None = None
+    stop_browser: Callable[[], Awaitable[None]] | None = None
 
 
 async def launch_chromium() -> tuple[Browser, Callable[[], Awaitable[None]]]:
     """The real launcher: one headless Chromium, and a function that stops it."""
     from playwright.async_api import async_playwright
 
-    from livedesk.adapters.browser import _browser_env
+    from livedesk.adapters.browser import _browser_env, chromium_sandbox, sandbox_hint
 
     pw: Any = await async_playwright().start()  # same launch path as PlaywrightSurface
+    sandbox = chromium_sandbox()
     try:
-        browser = await pw.chromium.launch(headless=True, env=_browser_env())
-    except Exception:
+        browser = await pw.chromium.launch(
+            headless=True, env=_browser_env(), chromium_sandbox=sandbox
+        )
+    except Exception as exc:
         await pw.stop()
-        raise
+        raise RuntimeError(f"cannot launch Chromium: {sandbox_hint(exc, sandbox)}") from exc
     return browser, pw.stop
 
 
@@ -110,7 +116,15 @@ class BrowserSessionManager:
         *,
         launcher: BrowserLauncher = launch_chromium,
         surface_factory: SurfaceFactory = playwright_surface,
+        isolation: Literal["context", "process"] = "context",
     ) -> None:
+        """``isolation``: "context" shares one Chromium and gives each session its own
+        browser context (D-037). "process" gives each session its own Chromium:
+        more memory, but a renderer exploit or crash stays in one user's processes.
+        Neither is a container boundary (docs/SECURITY.md)."""
+        if isolation not in ("context", "process"):
+            raise ValueError(f"unknown isolation {isolation!r}")
+        self.isolation = isolation
         self._clock = clock
         self.limits = limits or SessionLimits()
         self._launcher = launcher
@@ -122,6 +136,9 @@ class BrowserSessionManager:
         self.created = 0
         self.expired = 0
         self.launches = 0
+        self.crashes = 0  # sessions lost because their Chromium exited
+        # drivers of crashed per-session browsers, stopped at the next await point
+        self._orphans: list[Callable[[], Awaitable[None]]] = []
 
     # -- queries ---------------------------------------------------------------------
 
@@ -145,17 +162,29 @@ class BrowserSessionManager:
             raise ValueError("owner required")
         async with self._lock:
             self._drop_if_browser_died()
+            await self._stop_orphans()
             lim = self.limits
             if self.count(owner) >= lim.max_per_owner:
                 raise SessionLimitError(f"at most {lim.max_per_owner} session(s) per user")
             if self.count() >= lim.max_sessions:
                 raise SessionLimitError("the server is at its session limit; try again later")
-            browser = await self._ensure_browser()
             sid = secrets.token_urlsafe(16)
+            own: Browser | None = None
+            own_stop: Callable[[], Awaitable[None]] | None = None
+            if self.isolation == "process":
+                own, own_stop = await self._launcher()
+                self.launches += 1
+                browser = own
+            else:
+                browser = await self._ensure_browser()
             surface = self._factory(browser, sid)
-            await surface.start()
+            try:
+                await surface.start()
+            except BaseException:
+                await _stop(own, own_stop)
+                raise
             now = self._clock.now_ns()
-            session = BrowserSession(sid, owner, surface, now, now)
+            session = BrowserSession(sid, owner, surface, now, now, own, own_stop)
             self._sessions[sid] = session
             self.created += 1
             return session
@@ -172,6 +201,7 @@ class BrowserSessionManager:
             await session.surface.close()
         except Exception as exc:
             log.warning("closing session %s failed: %r", session.session_id[:8], exc)
+        await _stop(session.browser, session.stop_browser)
 
     def _expired(self, s: BrowserSession, now: int) -> bool:
         lim = self.limits
@@ -184,6 +214,7 @@ class BrowserSessionManager:
         """Close expired sessions; returns how many."""
         async with self._lock:
             self._drop_if_browser_died()
+            await self._stop_orphans()
             now = self._clock.now_ns()
             stale = [s for s in self._sessions.values() if self._expired(s, now)]
             for s in stale:
@@ -198,10 +229,16 @@ class BrowserSessionManager:
             if n:
                 log.info("closed %d expired browser session(s)", n)
 
+    async def _stop_orphans(self) -> None:
+        orphans, self._orphans = self._orphans, []
+        for stop in orphans:
+            await _stop(None, stop)
+
     async def shutdown(self) -> None:
         async with self._lock:
             for s in list(self._sessions.values()):
                 await self._close(s)
+            await self._stop_orphans()
             browser, stop = self._browser, self._stop_browser
             self._browser = self._stop_browser = None
         if browser is not None:
@@ -223,8 +260,25 @@ class BrowserSessionManager:
         return self._browser
 
     def _drop_if_browser_died(self) -> None:
-        if self._browser is not None and not self._browser.is_connected():
-            lost = len(self._sessions)
-            self._sessions.clear()  # their contexts died with the browser
-            if lost:
-                log.warning("Chromium exited; dropped %d session(s)", lost)
+        shared_dead = self._browser is not None and not self._browser.is_connected()
+        dead = [
+            s for s in self._sessions.values()
+            if (s.browser is not None and not s.browser.is_connected())
+            or (s.browser is None and shared_dead)
+        ]  # fmt: skip
+        for s in dead:  # their pages died with their browser
+            self._sessions.pop(s.session_id, None)
+            if s.stop_browser is not None:
+                self._orphans.append(s.stop_browser)
+        if dead:
+            self.crashes += len(dead)
+            log.warning("Chromium exited; dropped %d session(s)", len(dead))
+
+
+async def _stop(browser: Browser | None, stop: Callable[[], Awaitable[None]] | None) -> None:
+    if browser is not None:
+        with contextlib.suppress(Exception):
+            await browser.close()
+    if stop is not None:
+        with contextlib.suppress(Exception):
+            await stop()

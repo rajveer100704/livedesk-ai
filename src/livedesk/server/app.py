@@ -31,7 +31,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import hmac
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from importlib import resources
@@ -40,11 +42,13 @@ from typing import Any
 import anyio
 import anyio.abc
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
+from livedesk import __version__
+from livedesk.core.metrics import MetricsRegistry
 from livedesk.core.state import OperatingMode
 from livedesk.perception.encode import encode_image
 from livedesk.server import protocol as P
@@ -57,6 +61,13 @@ from livedesk.server.auth import (
     verify_password,
 )
 from livedesk.server.db import Store, User
+from livedesk.server.observability import (
+    REQUEST_ID,
+    SESSION_ID,
+    USER_ID,
+    prometheus,
+    request_id_from,
+)
 from livedesk.server.settings import ServerSettings
 
 log = logging.getLogger(__name__)
@@ -89,7 +100,7 @@ def create_app(
 
         browsers = BrowserSessionManager(MonotonicClock(), SessionLimits(
             max_sessions=st.max_agent_sessions,
-            max_per_owner=st.max_sessions_per_user))  # fmt: skip
+            max_per_owner=st.max_sessions_per_user), isolation=st.browser_isolation)  # fmt: skip
     mgr = agents or AgentManager(st, db, browsers=browsers)
 
     @asynccontextmanager
@@ -114,13 +125,23 @@ def create_app(
     app = FastAPI(title="LiveDesk AI", version="0.2.0", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url="/api/v1/openapi.json")  # fmt: skip
     app.state.settings, app.state.store, app.state.agents = st, db, mgr
+    metrics = mgr.metrics
+    reg = metrics.registry
 
     @app.middleware("http")
     async def security_headers(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        response = await call_next(request)
+        rid = request_id_from(request.headers.get("x-request-id"))
+        token = REQUEST_ID.set(rid)
+        t0 = time.monotonic_ns()
+        try:
+            response = await call_next(request)
+        finally:
+            REQUEST_ID.reset(token)
+        metrics.http(response.status_code, time.monotonic_ns() - t0)
         h = response.headers
+        h["X-Request-ID"] = rid
         h["Content-Security-Policy"] = CSP
         h["X-Content-Type-Options"] = "nosniff"
         h["X-Frame-Options"] = "DENY"
@@ -154,6 +175,7 @@ def create_app(
         user = await user_from_cookie(request.cookies.get(COOKIE))
         if user is None:
             raise HTTPException(401, "sign in required")
+        USER_ID.set(user.id)  # correlation id for this request's logs (opaque, not the name)
         return user
 
     def session_for(user: User, sid: str) -> AgentSession:
@@ -191,17 +213,22 @@ def create_app(
 
     @app.post("/api/v1/auth/login", dependencies=guard)
     async def login(body: LoginBody, request: Request, response: Response) -> dict[str, str]:
-        client = request.client.host if request.client else "?"
+        client = (request.headers.get(st.client_ip_header) if st.client_ip_header else None) or (
+            request.client.host if request.client else "?"
+        )
         keys = (f"user:{body.username.lower()}", f"addr:{client}")
         if throttle.blocked(*keys):
+            reg.counter("auth.login.throttled").inc()
             raise HTTPException(429, "too many failed sign-ins; try again later")
         user = await db.user_by_name(body.username)
         stored = user.password_hash if user is not None else DUMMY_HASH
         ok = await asyncio.to_thread(verify_password, body.password, stored)
         if user is None or user.disabled or not ok:
+            reg.counter("auth.login.failed").inc()
             throttle.fail(*keys)
             raise HTTPException(401, "wrong username or password")
         throttle.succeed(*keys)
+        reg.counter("auth.login.ok").inc()
         token = new_token()
         await db.create_auth_session(token_hash(token), user.id, st.session_ttl_s)
         response.set_cookie(
@@ -265,19 +292,75 @@ def create_app(
     @app.websocket("/api/v1/sessions/{sid}/ws")
     async def session_ws(ws: WebSocket, sid: str) -> None:
         if (ws.headers.get("origin") or "").rstrip("/") not in st.allowed_origins:
+            reg.counter("ws.rejected.origin").inc()
             await ws.close(code=4403)
             return
         user = await user_from_cookie(ws.cookies.get(COOKIE))
         if user is None:
+            reg.counter("ws.rejected.unauthenticated").inc()
             await ws.close(code=P.CLOSE_UNAUTHORISED)
             return
         try:
             session = mgr.get(user.id, sid)
         except AgentNotFoundError:
+            reg.counter("ws.rejected.not_found").inc()
             await ws.close(code=4404)
             return
+        SESSION_ID.set(session.id)
+        USER_ID.set(user.id)
         await ws.accept()
-        await _serve_ws(ws, session)
+        reg.counter("ws.connected").inc()
+        active = reg.gauge("ws.active")
+        active.add(1)
+        t0 = time.monotonic_ns()
+        try:
+            await _serve_ws(ws, session, reg)
+        finally:
+            active.add(-1)
+            reg.counter("ws.disconnected").inc()
+            reg.latency("ws.connection_duration").record_ns(time.monotonic_ns() - t0)
+
+    # -- observability ---------------------------------------------------------------------
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics_endpoint(request: Request) -> Response:
+        """Monitoring scrape: Prometheus text, or JSON with Accept: application/json.
+        Needs Authorization: Bearer $LIVEDESK_METRICS_TOKEN; without the setting it does
+        not exist (404), so nothing about the server leaks by default."""
+        if not st.metrics_token:
+            raise HTTPException(404, "not found")
+        auth = request.headers.get("authorization", "")
+        given = auth[7:] if auth.lower().startswith("bearer ") else ""
+        if not hmac.compare_digest(given.encode(), st.metrics_token.encode()):
+            raise HTTPException(401, "metrics token required")
+        snap = metrics.snapshot(mgr.live_metrics(), browsers)
+        if "application/json" in request.headers.get("accept", ""):
+            return JSONResponse(snap)
+        return PlainTextResponse(prometheus(snap), media_type="text/plain; version=0.0.4")
+
+    @app.get("/api/v1/diagnostics")
+    async def diagnostics(user: User = Depends(current_user)) -> dict[str, Any]:  # noqa: B008
+        """Health a signed-in user may see. Nothing about other users' sessions."""
+        try:
+            await asyncio.wait_for(db.ping(), timeout=2)
+            database = "ok"
+        except Exception:
+            database = "unavailable"
+        from livedesk.adapters.browser import chromium_sandbox
+
+        out: dict[str, Any] = {
+            "version": __version__, "uptime_s": round(time.time() - metrics.started, 1),
+            "database": database, "surface": st.surface, "model": st.model,
+            "agent_sessions": {"live": mgr.count(), "limit": st.max_agent_sessions,
+                               "yours": mgr.count(user.id)},
+            "websockets_active": reg.gauge("ws.active").value,
+        }  # fmt: skip
+        if browsers is not None:
+            out["browser"] = {
+                "isolation": browsers.isolation, "sandbox": chromium_sandbox(),
+                "launches": browsers.launches, "crashes": browsers.crashes,
+            }  # fmt: skip
+        return out
 
     return app
 
@@ -289,7 +372,7 @@ async def _purge_loop(db: Store) -> None:
             await db.purge_expired_auth_sessions()
 
 
-async def _serve_ws(ws: WebSocket, s: AgentSession) -> None:
+async def _serve_ws(ws: WebSocket, s: AgentSession, reg: MetricsRegistry) -> None:
     rt = s.runtime
     lock = asyncio.Lock()
     fps = 0.0
@@ -318,6 +401,7 @@ async def _serve_ws(ws: WebSocket, s: AgentSession) -> None:
         while (ev := await sub.get()) is not None:
             if sub.dropped > reported:
                 await send({"type": "gap", "dropped": sub.dropped - reported})
+                reg.counter("ws.events_dropped").inc(sub.dropped - reported)
                 reported = sub.dropped
             await send({"type": "event", "event": ev.as_dict()})
 
@@ -346,6 +430,7 @@ async def _serve_ws(ws: WebSocket, s: AgentSession) -> None:
         invalid = 0
         while True:
             raw = await ws.receive_text()
+            reg.counter("ws.messages_in").inc()
             try:
                 msg = P.parse_client(raw)
                 reply = _apply(rt, msg)
@@ -355,6 +440,7 @@ async def _serve_ws(ws: WebSocket, s: AgentSession) -> None:
                     await send(reply)
             except (ValueError, LookupError) as exc:
                 invalid += 1
+                reg.counter("ws.messages_invalid").inc()
                 await send({"type": "error", "message": str(exc)[:300]})
                 if invalid > P.MAX_INVALID:
                     await _close(ws, P.CLOSE_TOO_MANY_ERRORS)

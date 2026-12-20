@@ -9,8 +9,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import json
+import logging
 import sys
 from typing import TYPE_CHECKING
+
+log = logging.getLogger("livedesk.server")
 
 if TYPE_CHECKING:
     from livedesk.server.settings import ServerSettings
@@ -23,6 +27,8 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     s.add_argument("--port", type=int, default=8000)
     s.add_argument("--migrate", action="store_true",
                    help="apply database migrations before starting")  # fmt: skip
+    s.add_argument("--check", action="store_true",
+                   help="check config and database, print both (redacted), exit")  # fmt: skip
 
     d = sub.add_parser("db", help="database schema migrations")
     d.add_argument("action", choices=["upgrade", "current"])
@@ -62,9 +68,35 @@ def _valid_username(name: str) -> str:
 
 def run(args: argparse.Namespace) -> int:
     _require_extra()
+    from sqlalchemy.exc import DBAPIError, OperationalError
+
+    try:
+        return _run(args)
+    except (DBAPIError, OperationalError, OSError) as exc:
+        # one line, no traceback; driver messages carry no password (redact anyway)
+        from livedesk.server.settings import ServerSettings, redact_url
+
+        detail = str(getattr(exc, "orig", None) or exc).splitlines()[0][:300]
+        url = ServerSettings().database_url
+        print(f"database error ({type(exc).__name__}): {detail}\n"
+              f"database: {redact_url(url)}", file=sys.stderr)  # fmt: skip
+        return 1
+
+
+def _run(args: argparse.Namespace) -> int:
     from livedesk.server.settings import ServerSettings
 
     st = ServerSettings()
+    if args.cmd == "serve":
+        from livedesk.server.observability import install_log_context
+
+        install_log_context()
+        problems = st.problems()
+        log.info("configuration %s", json.dumps(st.summary(), sort_keys=True))
+        if problems:
+            for p in problems:
+                print(f"configuration error: {p}", file=sys.stderr)
+            return 2
     if args.cmd == "db":
         from alembic import command
 
@@ -83,6 +115,8 @@ def run(args: argparse.Namespace) -> int:
         from livedesk.server.app import create_app
         from livedesk.server.migrate import upgrade
 
+        if args.check:
+            return asyncio.run(_check(st))
         if args.migrate:
             upgrade(st.database_url)
         if st.insecure_cookies and args.host not in ("127.0.0.1", "localhost", "::1"):
@@ -94,9 +128,35 @@ def run(args: argparse.Namespace) -> int:
         uvicorn.run(
             create_app(st), host=args.host, port=args.port, proxy_headers=True,
             forwarded_allow_ips=st.forwarded_allow_ips, server_header=False, log_level="info",
+            timeout_graceful_shutdown=20,  # live sessions stop and flush their audit
+            log_config=None,  # uvicorn logs through our redacting handler, with request ids
         )  # fmt: skip
         return 0
     return 2
+
+
+async def _check(st: ServerSettings) -> int:
+    from alembic.runtime.migration import MigrationContext
+    from alembic.script import ScriptDirectory
+
+    from livedesk.server.db import Store
+    from livedesk.server.migrate import alembic_config
+
+    print(json.dumps(st.summary(), indent=1, sort_keys=True))
+    store = Store.from_url(st.database_url)
+    try:
+        async with store.engine.connect() as conn:
+            current = await conn.run_sync(
+                lambda c: MigrationContext.configure(c).get_current_revision()
+            )
+    except Exception as exc:
+        print(f"database: unreachable ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    finally:
+        await store.close()
+    head = ScriptDirectory.from_config(alembic_config(st.database_url)).get_current_head()
+    print(f"database: reachable, schema {current or 'empty'} (code expects {head})")
+    return 0 if current == head else 1
 
 
 async def _admin(args: argparse.Namespace, st: ServerSettings) -> int:

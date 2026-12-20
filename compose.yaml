@@ -1,0 +1,83 @@
+# Local production-like stack: PostgreSQL + migrations + the LiveDesk control plane.
+#   cp .env.example .env   # then set POSTGRES_PASSWORD
+#   docker compose up --build
+#   docker compose run --rm app livedesk admin create-user alice
+# Then open http://localhost:8000. See docs/DEPLOYMENT.md.
+name: livedesk
+
+x-app-env: &app-env
+  LIVEDESK_DATABASE_URL: postgresql+asyncpg://livedesk:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/livedesk
+  LIVEDESK_ALLOWED_ORIGINS: ${LIVEDESK_ALLOWED_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+  # plain http on localhost only; behind TLS set this to 0 and use https origins
+  LIVEDESK_INSECURE_COOKIES: ${LIVEDESK_INSECURE_COOKIES:-1}
+  LIVEDESK_SURFACE: ${LIVEDESK_SURFACE:-synthetic}
+  LIVEDESK_BROWSER_ISOLATION: ${LIVEDESK_BROWSER_ISOLATION:-context}
+  LIVEDESK_CHROMIUM_SANDBOX: ${LIVEDESK_CHROMIUM_SANDBOX:-1}
+  LIVEDESK_SERVER_MODEL: ${LIVEDESK_SERVER_MODEL:-mock}
+  LIVEDESK_MAX_AGENT_SESSIONS: ${LIVEDESK_MAX_AGENT_SESSIONS:-4}
+  LIVEDESK_MAX_SESSIONS_PER_USER: ${LIVEDESK_MAX_SESSIONS_PER_USER:-1}
+  LIVEDESK_LOG_FORMAT: ${LIVEDESK_LOG_FORMAT:-json}
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    image: postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+    environment:
+      POSTGRES_USER: livedesk
+      POSTGRES_DB: livedesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U livedesk -d livedesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [backend]
+    restart: unless-stopped
+    shm_size: 128m
+    stop_grace_period: 30s
+
+  migrate:
+    image: livedesk:local
+    build: {context: ., args: {EXTRAS: "${LIVEDESK_EXTRAS:-server browser anthropic}"}}
+    command: ["livedesk", "db", "upgrade"]
+    environment: *app-env
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [backend]
+    restart: "no"
+    <<: *hardening
+
+  app:
+    image: livedesk:local
+    build: {context: ., args: {EXTRAS: "${LIVEDESK_EXTRAS:-server browser anthropic}"}}
+    environment: *app-env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    ports:
+      - "127.0.0.1:${LIVEDESK_PORT:-8000}:8000"   # loopback only; put TLS in front to publish
+    networks: [backend, frontend]
+    restart: unless-stopped
+    <<: *hardening
+    tmpfs:
+      - /tmp:size=512m,mode=1777                  # Chromium profiles
+      - /home/livedesk:size=64m,uid=10001,gid=10001
+    shm_size: 256m
+    # About 300 MB base. Browser sessions measured at 757 MB for 3 shared-context
+    # sessions, or 1,631 MB as separate processes (D-037). Size to max sessions.
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 512
+    stop_grace_period: 30s                        # sessions stop and flush their audit
+
+networks:
+  backend: {internal: true}                       # the database is never reachable from outside
+  frontend: {}
+
+volumes:
+  db-data: {}
