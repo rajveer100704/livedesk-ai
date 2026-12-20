@@ -146,7 +146,10 @@ class PlaywrightSurface:
         jpeg_quality: int = 80,
         surface_id: str = "browser-1",
         close_timeout_s: float = 2.0,
+        browser: Any | None = None,
     ) -> None:
+        """``browser``: a running Playwright ``Browser`` to share (BrowserSessionManager).
+        The surface then owns only its own context, and ``close()`` closes only that."""
         self._start_url = start_url
         self._close_timeout_s = close_timeout_s
         self._viewport = viewport
@@ -155,6 +158,8 @@ class PlaywrightSurface:
         self._surface_id = surface_id
         self._pw: Any = None
         self._browser: Any = None
+        self._shared = browser
+        self._context: Any = None
         self._page: Any = None
         self._nav = 0
         self._url = ""
@@ -165,6 +170,9 @@ class PlaywrightSurface:
     # -- lifecycle -------------------------------------------------------------------
 
     async def start(self) -> None:
+        if self._shared is not None:
+            await self._open_context(self._shared)
+            return
         try:
             from playwright.async_api import async_playwright
         except ImportError as exc:
@@ -181,12 +189,18 @@ class PlaywrightSurface:
             raise CaptureError(
                 f"cannot launch Chromium ({exc}); run scripts/setup_browser.sh"
             ) from exc
-        ctx = await self._browser.new_context(
+        await self._open_context(self._browser)
+
+    async def _open_context(self, browser: Any) -> None:
+        # A fresh context per surface: no cookies, storage, cache or permissions are
+        # shared with any other surface, even on a shared Chromium process.
+        ctx = await browser.new_context(
             viewport={"width": self._viewport[0], "height": self._viewport[1]},
             device_scale_factor=1,
             accept_downloads=False,
             service_workers="block",
         )
+        self._context = ctx
         await ctx.route("**/*", self._route)
         self._page = await ctx.new_page()
         self._page.on("framenavigated", self._on_nav)
@@ -200,8 +214,17 @@ class PlaywrightSurface:
         Playwright driver was stopped, leaking the driver subprocess. Stopping the
         driver also terminates a browser that did not close in time.
         """
+        if self._shared is not None:
+            ctx, self._context, self._page = self._context, None, None
+            if ctx is not None:
+                try:
+                    async with asyncio.timeout(self._close_timeout_s):
+                        await ctx.close()
+                except Exception as exc:  # timeout, or the shared browser is gone
+                    log.warning("browser context close failed: %r", exc)
+            return
         browser, pw = self._browser, self._pw
-        self._browser = self._pw = self._page = None
+        self._browser = self._pw = self._page = self._context = None
         try:
             if browser is not None:
                 try:

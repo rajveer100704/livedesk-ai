@@ -629,3 +629,26 @@ about 3 s; the stop button and e-stop still work.
 `TypeError` when no credentials resolve) ended in-flight inference with no event and
 left the agent inert. That was a v0.1 bug. The inference loop now reports such errors
 as `inference.failed` and keeps running.
+
+### D-037: One shared Chromium, one browser context per user session
+**Status:** accepted, implemented (v0.2, P6.1)
+**Decision:** `BrowserSessionManager` runs one headless Chromium and gives each
+session its own browser context.
+* Sessions are bound to their creator. Another owner's id gets the same "no such
+  session" error as a missing id.
+* Ids are 128-bit random.
+* Per-owner and global limits refuse new sessions rather than evict live ones.
+* Idle and lifetime expiry run on the injected clock.
+* A crashed browser drops its sessions and is relaunched on the next create.
+
+**Why:**
+* Browser contexts are Chromium's isolation unit for cookies, storage, cache and
+  permissions. A real-Chromium test shows that a cookie and a localStorage token set
+  in one session are invisible in another, and that test fails if contexts are
+  shared.
+* Memory: 3 sessions measured 757 MB shared against 1,631 MB as separate processes,
+  which decides how many users fit on a small VM.
+
+**Not covered:** process-level isolation between users. A Chromium renderer exploit
+could cross contexts in the same process. For mutually untrusted users, run one
+manager per container (see the deployment docs).
