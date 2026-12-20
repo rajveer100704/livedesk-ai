@@ -1,4 +1,4 @@
-"""Command line: ``livedesk demo | ui | bench | verify-audit``."""
+"""Command line: ``livedesk demo | ui | bench | verify-audit | devices | mic-test``."""
 
 from __future__ import annotations
 
@@ -180,9 +180,33 @@ def main(argv: list[str] | None = None) -> int:
     v = sub.add_parser("verify-audit", help="verify an audit log's hash chain")
     v.add_argument("path")
 
+    sub.add_parser("devices", help="list audio backends and input/output devices")
+    mt = sub.add_parser("mic-test", help="record a short in-memory sample and report levels")
+    mt.add_argument("--device", help="input device id or name substring (default: system)")
+    mt.add_argument("--backend", choices=["auto", "pulse", "sounddevice"], default="auto")
+    mt.add_argument("--seconds", type=float, default=4.0)
+    mt.add_argument("--sample-rate", type=int, default=16_000)
+    mt.add_argument("--yes", action="store_true", help="start without the confirmation prompt")
+    mt.add_argument("--playback", action="store_true",
+                    help="play the sample back on the default output afterwards")  # fmt: skip
+
     args = p.parse_args(argv)
     if args.cmd == "verify-audit":
         return _verify(args)
+    if args.cmd == "devices":
+        from livedesk.audio_tools import list_devices
+
+        return list_devices()
+    if args.cmd == "mic-test":
+        from livedesk.audio_tools import mic_test
+
+        configure_logging("WARNING", sys.stderr)
+        return asyncio.run(
+            mic_test(
+                device=args.device, backend=args.backend, seconds=args.seconds,
+                sample_rate=args.sample_rate, assume_yes=args.yes, playback=args.playback,
+            )
+        )  # fmt: skip
     configure_logging(args.log_level, sys.stderr)
     if args.cmd == "demo":
         return asyncio.run(_demo(args))

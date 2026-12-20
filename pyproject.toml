@@ -34,6 +34,9 @@ desktop = ["mss>=10.2,<11"]
 anthropic = ["anthropic>=1.0,<2"]
 # Sandboxed Chromium surface (capture + actions). D-028. Browser: `playwright install chromium`.
 browser = ["playwright>=1.48,<2"]
+# Real microphone/speaker I/O (v0.2): PortAudio via sounddevice (macOS/Windows/Linux)
+# and PulseAudio/PipeWire device enumeration via pulsectl (Linux, incl. WSLg).
+audio = ["sounddevice>=0.5,<0.6", "pulsectl>=24.12,<25; sys_platform == 'linux'"]
 # OpenTelemetry spans from the event timeline (observability/otel.py). D-032.
 otel = ["opentelemetry-sdk>=1.27,<2"]
 
@@ -55,13 +58,14 @@ packages = ["src/livedesk"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--strict-markers", "--strict-config", "-ra", "-m", "not stress and not browser"]
+addopts = ["--strict-markers", "--strict-config", "-ra", "-m", "not stress and not browser and not hardware"]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error"]
 markers = [
     "stress: real-time / long-running tests; opt-in via `make test-stress`",
     "browser: real headless Chromium via Playwright; opt-in via `make test-browser`",
+    "hardware: real audio devices on this machine; opt-in via `make test-hardware`",
 ]
 
 [tool.ruff]

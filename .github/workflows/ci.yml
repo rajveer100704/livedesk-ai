@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, v0.2-dev]
   pull_request:
   workflow_dispatch:
 
@@ -40,7 +40,7 @@ jobs:
       - name: Default test suite (unit + integration)
         run: uv run pytest
       - name: ShellCheck
-        run: shellcheck scripts/setup_browser.sh
+        run: shellcheck scripts/setup_browser.sh scripts/setup_audio.sh
       - name: Build sdist and wheel
         run: uv build
 

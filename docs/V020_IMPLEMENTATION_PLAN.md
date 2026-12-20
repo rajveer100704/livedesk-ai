@@ -1,0 +1,44 @@
+# v0.2.0 implementation plan and log
+
+**Status values.** Implementation: `todo`, `wip`, `done` or `blocked`. Tests: `none`,
+`unit`, `integration` or `hardware`/`live` (run against real devices or services).
+"Evidence" names the test, command output or artifact that proves the row. A row is
+`done` only with evidence.
+
+**Owner decisions (2026-12-20):**
+* no live model calls until a key and a budget are supplied;
+* local, free STT and TTS (faster-whisper, Piper);
+* hosting deploy-ready only, with no paid resources;
+* milestones pushed to `v0.2-dev`.
+
+## Tasks
+| ID | Pri | Task | Impl | Tests | Evidence | Outstanding dependency |
+|---|---|---|---|---|---|---|
+| P1.1 | P0 | Repository and architecture audit | done | n/a | `docs/V020_IMPLEMENTATION_AUDIT.md` | — |
+| P2.1 | P0 | Audio backends: PulseAudio (libpulse, works on WSLg/PipeWire) and sounddevice (PortAudio) behind one interface | done | unit, hardware | `livedesk devices` lists the real RDPSource/RDPSink; `test_real_devices_are_enumerated…`; silent real playback with a 30 ms cancel | Real capture: owner consent |
+| P2.2 | P0 | `AudioDeviceManager`, `AudioDeviceInfo`, `AudioCaptureConfig`, `AudioCaptureMetrics`, `MicrophoneSource` (bounded, recovers from errors, disconnect-aware) | done | unit (12) | `tests/unit/test_microphone.py`; the stale-stream guard is mutation-checked | Real capture: owner consent |
+| P2.3 | P0 | `livedesk devices`, `livedesk mic-test` (explicit start, level, silence and clipping; the sample is kept in memory only) | done | unit (9) | `tests/unit/test_audio_tools.py` (consent gate: no stream opened without `--yes`/TTY) | **Owner must run `livedesk mic-test` once** |
+| P2.4 | P1 | VAD provider interface; Silero VAD (onnxruntime); comparison on synthetic and consented recordings | todo | | | Consented recordings need the owner |
+| P2.5 | P1 | Microphone diagnostics page with an explicit permission flow | todo | | | — |
+| P3.1 | P0 | faster-whisper streaming adapter (partials, finals, cancel, timeout, bounded queues) | todo | | | Model download (~75 MB) |
+| P3.2 | P0 | `livedesk transcribe-test`; WER on a legally usable or generated corpus | todo | | | — |
+| P4.1 | P0 | Context manager with token budget; prompt-injection policy; usage and cost accounting; budget guard; no silent fallback | todo | | | — |
+| P4.2 | P0 | Live Claude evaluation | blocked | | | API key and budget (owner) |
+| P5.1 | P0 | Piper TTS plus audio output (interruptible, device selection, volume) | todo | | | Voice download (~60 MB) |
+| P5.2 | P0 | Full duplex: mic → … → speaker, barge-in cancels playback | todo | | | Owner present for the hardware run |
+| P6.1 | P1 | `BrowserSessionManager` (ownership, expiry, limits, isolation tests) | todo | | | — |
+| P6.2 | P1 | Extra actions (select, read text) and allowlisted multi-page navigation | todo | | | — |
+| P7–P10 | P1 | FastAPI control plane, auth, versioned WebSocket protocol, PostgreSQL schema and migrations, production UI, containers, Fly.io config | todo | | | Docker Desktop running; billing (owner) for the real deploy |
+| P11 | P1 | Per-stage latency metrics, structured logs, correlation IDs | todo | | | — |
+| P12–P13 | P1 | Categorised v0.2 benchmarks and ablations | todo | | | Real categories need the owner, a key or billing |
+| P14 | P1 | Threat model, security tests, privacy and retention policies | todo | | | — |
+| P15–P18 | P2 | Test strategy, docs set, submission package, CI/CD | todo | | | — |
+| P21 | P2 | Release (v0.2.0, or an rc if blockers remain) | todo | | | — |
+
+## Log
+* 2026-12-20: created `v0.2-dev` from `v0.1.0`. Audit written. Owner decisions recorded.
+* 2026-12-20: P2.1–P2.3. Added the `audio` extra (sounddevice and pulsectl, both MIT)
+  and `scripts/setup_audio.sh` (project-local libpulse, no sudo). Added a `hardware`
+  pytest marker, excluded from the default suite and from `test-all`. Suite: 287
+  passed. Hardware: 2 passed, 1 skipped (microphone consent).
+

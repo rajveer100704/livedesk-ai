@@ -1,13 +1,16 @@
-.PHONY: sync sync-all setup-browser test test-stress test-browser test-all lint format typecheck check demo bench
+.PHONY: sync sync-all setup-browser setup-audio test-hardware test test-stress test-browser test-all lint format typecheck check demo bench
 
 sync:
 	uv sync
 
 sync-all:
-	uv sync --extra desktop --extra anthropic --extra browser --extra otel
+	uv sync --extra desktop --extra anthropic --extra browser --extra otel --extra audio
 
 setup-browser:
 	scripts/setup_browser.sh
+
+setup-audio:
+	scripts/setup_audio.sh
 
 test:
 	uv run pytest
@@ -19,8 +22,13 @@ test-browser:
 	uv run pytest -m browser
 
 # Everything: default + stress + browser (browser tests need `make setup-browser`).
+# Real microphone/speaker on this machine (needs `make setup-audio`). Opening the
+# microphone also needs consent: LIVEDESK_ALLOW_MIC=1 make test-hardware
+test-hardware:
+	uv run pytest -m hardware -v
+
 test-all:
-	uv run pytest -m "stress or browser or not (stress or browser)"
+	uv run pytest -m "(stress or browser or not (stress or browser)) and not hardware"
 
 lint:
 	uv run ruff check .
