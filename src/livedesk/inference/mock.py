@@ -109,8 +109,14 @@ class RuleBasedPlanner:
                 return self._goto(page, link, req, els)
         for word, el_id, label in self._DANGER:
             if word in low:
-                if any(label in h for h in req.history):
-                    return [{"kind": "done", "summary": f"{label} clicked"}]
+                tried = [h for h in req.history if label in h]
+                if tried:
+                    # report what happened, not what was asked: a denied or failed
+                    # click must not be summarised as done (history: "... -> outcome")
+                    outcome = tried[-1].rsplit(" -> ", 1)[-1]
+                    if outcome == "ok":
+                        return [{"kind": "done", "summary": f"{label} clicked"}]
+                    return [{"kind": "done", "summary": f"{label} not clicked: {outcome}"}]
                 if el_id in els:
                     return [_click(els[el_id], f"user asked to {word}")]
                 return self._goto("danger", "danger-link", req, els, finish=False)
