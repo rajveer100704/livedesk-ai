@@ -1,4 +1,5 @@
-"""Command line: ``livedesk demo | ui | bench | verify-audit | devices | mic-test``."""
+"""Command line: ``livedesk demo | ui | bench | verify-audit | devices | mic-test |
+transcribe-test``."""
 
 from __future__ import annotations
 
@@ -122,7 +123,20 @@ async def _demo(args: argparse.Namespace) -> int:
 async def _ui(args: argparse.Namespace) -> int:
     from livedesk.ui.server import UIServer
 
-    rt = Runtime(_config(args, instruction=args.instruction, install_signal_handlers=True))
+    extra: dict[str, Any] = {}
+    if args.mic:
+        from livedesk.adapters.audio.devices import AudioCaptureConfig
+
+        extra = {
+            "mic": True, "vad": args.vad, "stt_model": args.stt_model,
+            "audio_capture": AudioCaptureConfig(device=args.mic_device),
+        }  # fmt: skip
+        print("microphone ON: speech is transcribed locally (faster-whisper "
+              f"{args.stt_model}); audio stays in memory", flush=True)  # fmt: skip
+        if args.model == "mock":
+            print("note: --model mock is a rule-based planner (search for X, open "
+                  "calendar/news, delete); it is not AI", flush=True)  # fmt: skip
+    rt = Runtime(_config(args, instruction=args.instruction, install_signal_handlers=True, **extra))
     ui = UIServer(rt, port=args.port)
     rt.add_loop(ui)
     await rt.build()
@@ -167,6 +181,14 @@ def main(argv: list[str] | None = None) -> int:
     u = sub.add_parser("ui", help="interactive session with the local web UI")
     u.add_argument("--port", type=int, default=8770)
     u.add_argument("--instruction", help="initial typed instruction")
+    u.add_argument(
+        "--mic",
+        action="store_true",
+        help="listen on the real microphone (extras 'audio' and 'stt')",
+    )
+    u.add_argument("--mic-device", help="input device id or name substring")
+    u.add_argument("--stt-model", default="tiny.en", help="faster-whisper model")
+    u.add_argument("--vad", choices=["auto", "energy", "silero"], default="auto")
     common(u)
 
     b = sub.add_parser("bench", help="run the sequential-vs-concurrent benchmark")
@@ -190,6 +212,16 @@ def main(argv: list[str] | None = None) -> int:
     mt.add_argument("--playback", action="store_true",
                     help="play the sample back on the default output afterwards")  # fmt: skip
 
+    tt = sub.add_parser("transcribe-test", help="evaluate local STT (corpus WER or microphone)")
+    tt.add_argument("--model", default="base.en", help="faster-whisper model (e.g. tiny.en)")
+    tt.add_argument("--corpus", help="corpus directory with manifest.json")
+    tt.add_argument("--limit", type=int, help="evaluate only the first N clips")
+    tt.add_argument("--threads", type=int, default=2, help="engine CPU threads")
+    tt.add_argument("--out", help="write the JSON results here")
+    tt.add_argument("--mic", type=float, metavar="SECONDS",
+                    help="transcribe your own speech from the microphone instead")  # fmt: skip
+    tt.add_argument("--yes", action="store_true", help="skip the microphone prompt")
+
     args = p.parse_args(argv)
     if args.cmd == "verify-audit":
         return _verify(args)
@@ -197,6 +229,11 @@ def main(argv: list[str] | None = None) -> int:
         from livedesk.audio_tools import list_devices
 
         return list_devices()
+    if args.cmd == "transcribe-test":
+        from livedesk.stt_tools import main as stt_main
+
+        configure_logging("WARNING", sys.stderr)
+        return stt_main(args)
     if args.cmd == "mic-test":
         from livedesk.audio_tools import mic_test
 

@@ -37,6 +37,11 @@ browser = ["playwright>=1.48,<2"]
 # Real microphone/speaker I/O (v0.2): PortAudio via sounddevice (macOS/Windows/Linux)
 # and PulseAudio/PipeWire device enumeration via pulsectl (Linux, incl. WSLg).
 audio = ["sounddevice>=0.5,<0.6", "pulsectl>=24.12,<25; sys_platform == 'linux'"]
+# Local speech-to-text (v0.2): faster-whisper (MIT; CTranslate2 + onnxruntime). Its
+# bundled Silero VAD model also backs the optional Silero VAD provider. Models are
+# downloaded on first use into the Hugging Face cache (never into the repo).
+# av<19: faster-whisper 1.2.1 passes av.open(metadata_errors=...), removed in PyAV 19.
+stt = ["faster-whisper>=1.2,<2", "av>=16,<19"]
 # OpenTelemetry spans from the event timeline (observability/otel.py). D-032.
 otel = ["opentelemetry-sdk>=1.27,<2"]
 

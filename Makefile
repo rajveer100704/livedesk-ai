@@ -1,4 +1,4 @@
-.PHONY: sync sync-all setup-browser setup-audio test-hardware test test-stress test-browser test-all lint format typecheck check demo bench
+.PHONY: sync sync-all setup-browser setup-audio setup-stt test-hardware test test-stress test-browser test-all lint format typecheck check demo bench
 
 sync:
 	uv sync
@@ -11,6 +11,12 @@ setup-browser:
 
 setup-audio:
 	scripts/setup_audio.sh
+
+# Local STT engine (faster-whisper) + the LibriSpeech evaluation corpus (~9 MB, cached
+# under ~/.cache/livedesk, never in the repo). Models download on first use.
+setup-stt:
+	uv sync --inexact --extra stt
+	uv run --with pyarrow python scripts/fetch_stt_corpus.py
 
 test:
 	uv run pytest

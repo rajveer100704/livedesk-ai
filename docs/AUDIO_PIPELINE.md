@@ -55,6 +55,27 @@ Playback writes 40 ms pieces from a worker thread, over a ~100 ms server buffer.
 `cancel()` or cancelling the task flushes the device. A playback error reopens the
 device once, then raises.
 
+## VAD (D-034)
+| Provider | Use | Notes |
+|---|---|---|
+| `SileroVAD` | Microphone default (`vad="auto"`, needs the `stt` extra) | Bundled ONNX model; 512-sample windows; hysteresis 0.5/0.35; 64 ms start debounce, 400 ms end |
+| `EnergyVAD` | Synthetic voice and fallback | Fails below about 10 dB SNR and triggers on noise ([comparison](../benchmarks/results/v0.2/vad/vad_compare.json)) |
+
+Reproduce with `uv run python -m livedesk.evaluation.vad_compare --out FILE`.
+
+## STT (D-033)
+`WhisperSTT` over `FasterWhisperTranscriber` (default `tiny.en`).
+* Partials are re-transcribed every 0.8 s of speech, and skipped while the engine is busy.
+* There is one FINAL per utterance, with a 10 s timeout. Empty, no-speech and
+  low-confidence results produce nothing.
+* Utterances are capped at 30 s, and the event queue is bounded.
+
+```bash
+make setup-stt                                  # 'stt' extra + evaluation corpus
+uv run livedesk transcribe-test --model tiny.en --out FILE   # corpus WER and latency
+uv run livedesk transcribe-test --mic 5         # your own speech (asks first)
+```
+
 ## Evidence
 | Claim | Evidence | Category |
 |---|---|---|
@@ -62,4 +83,7 @@ device once, then raises.
 | Real speaker path works; cancel stops playback in < 250 ms (30 ms measured) | `test_silent_playback_completes_and_cancel_is_fast…` (silent samples) | Real hardware, inaudible |
 | Real microphone delivers continuous, timestamped audio with no overflow | `LIVEDESK_ALLOW_MIC=1 make test-hardware` | **Pending: needs the owner's consent and presence** |
 | Speech is detected in real microphone input | `livedesk mic-test` run by a person | **Pending: owner** |
+| STT accuracy and latency on recorded human speech: `tiny.en` WER 11.5%, P50 865 ms; `base.en` 9.1%, 1670 ms | `benchmarks/results/v0.2/stt/*.json` | Real engine, recorded speech (not mic) |
+| Silero beats energy VAD in noise, with no triggers on non-speech | `benchmarks/results/v0.2/vad/vad_compare.json` | Recorded speech plus generated noise |
+| Microphone path wired end to end in the runtime (device → … → click) | `tests/integration/test_microphone_runtime.py` | Fake device and fake engine; real pipeline |
 | Restart, stall, overflow, consent gate, cancel and reopen logic | `tests/unit/test_microphone.py`, `tests/unit/test_audio_tools.py` | Fakes |

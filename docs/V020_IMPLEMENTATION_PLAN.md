@@ -18,10 +18,10 @@
 | P2.1 | P0 | Audio backends: PulseAudio (libpulse, works on WSLg/PipeWire) and sounddevice (PortAudio) behind one interface | done | unit, hardware | `livedesk devices` lists the real RDPSource/RDPSink; `test_real_devices_are_enumerated…`; silent real playback with a 30 ms cancel | Real capture: owner consent |
 | P2.2 | P0 | `AudioDeviceManager`, `AudioDeviceInfo`, `AudioCaptureConfig`, `AudioCaptureMetrics`, `MicrophoneSource` (bounded, recovers from errors, disconnect-aware) | done | unit (12) | `tests/unit/test_microphone.py`; the stale-stream guard is mutation-checked | Real capture: owner consent |
 | P2.3 | P0 | `livedesk devices`, `livedesk mic-test` (explicit start, level, silence and clipping; the sample is kept in memory only) | done | unit (9) | `tests/unit/test_audio_tools.py` (consent gate: no stream opened without `--yes`/TTY) | **Owner must run `livedesk mic-test` once** |
-| P2.4 | P1 | VAD provider interface; Silero VAD (onnxruntime); comparison on synthetic and consented recordings | todo | | | Consented recordings need the owner |
+| P2.4 | P1 | VAD provider interface; Silero VAD (onnxruntime); comparison on synthetic and consented recordings | done | unit (6), eval | `SileroVAD`, `make_vad`; D-034; `benchmarks/results/v0.2/vad/vad_compare.json` (recorded speech + generated noise) | Consented mic recordings: owner |
 | P2.5 | P1 | Microphone diagnostics page with an explicit permission flow | todo | | | — |
-| P3.1 | P0 | faster-whisper streaming adapter (partials, finals, cancel, timeout, bounded queues) | todo | | | Model download (~75 MB) |
-| P3.2 | P0 | `livedesk transcribe-test`; WER on a legally usable or generated corpus | todo | | | — |
+| P3.1 | P0 | faster-whisper streaming adapter (partials, finals, cancel, timeout, bounded queues) | done | unit (12), integration | `tests/unit/test_whisper_stt.py` (two guards mutation-checked); `test_microphone_runtime.py`; `livedesk ui --mic` | Live mic run: owner |
+| P3.2 | P0 | `livedesk transcribe-test`; WER on a legally usable or generated corpus | done | eval | LibriSpeech 73 clips: `tiny.en` WER 11.5%, P50 865 ms; `base.en` 9.1%, 1670 ms (D-033) | — |
 | P4.1 | P0 | Context manager with token budget; prompt-injection policy; usage and cost accounting; budget guard; no silent fallback | todo | | | — |
 | P4.2 | P0 | Live Claude evaluation | blocked | | | API key and budget (owner) |
 | P5.1 | P0 | Piper TTS plus audio output (interruptible, device selection, volume) | todo | | | Voice download (~60 MB) |
@@ -41,4 +41,14 @@
   and `scripts/setup_audio.sh` (project-local libpulse, no sudo). Added a `hardware`
   pytest marker, excluded from the default suite and from `test-all`. Suite: 287
   passed. Hardware: 2 passed, 1 skipped (microphone consent).
+* 2026-12-20: P2.4, P3.1 and P3.2.
+  * Added the `stt` extra (faster-whisper; pins `av<19` for a PyAV 19 incompatibility).
+  * STT is evaluated on real LibriSpeech speech; the VAD comparison found Silero
+    robust where the energy VAD fails (≤ 10 dB SNR, non-speech).
+  * Wired `mic=True` to `MicrophoneSource`, the VAD and `WhisperSTT`. This fixes a
+    v0.1 gap: `mic=True` used to pair capture with an empty scripted STT.
+  * Added `livedesk ui --mic`. A first VAD metric (onset delay against Whisper word
+    timestamps) was rejected as an unreliable reference and replaced by
+    constructed-ground-truth metrics.
+  * Suite: 306 passed.
 

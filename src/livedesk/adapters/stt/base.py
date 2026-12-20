@@ -39,6 +39,9 @@ class TranscriptEvent:
     text: str
     utterance: int
     t_ns: int
+    confidence: float | None = None  # 0..1 where the engine reports it
+    language: str | None = None
+    latency_ms: float | None = None  # FINAL: end of utterance → transcript
 
 
 class StreamingSTTAdapter(Protocol):

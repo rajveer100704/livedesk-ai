@@ -289,7 +289,7 @@ class PulseBackend:
     def list_devices(self) -> list[AudioDeviceInfo]:
         load_libpulse_simple()
         try:
-            import pulsectl  # type: ignore[import-untyped]
+            import pulsectl  # type: ignore[import-untyped,import-not-found,unused-ignore]
         except ImportError:
             # Without pulsectl only the server defaults are addressable.
             return [

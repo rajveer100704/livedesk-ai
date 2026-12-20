@@ -501,3 +501,53 @@ These are stated honestly so reviewers can challenge them. None blocks Phase 1.
 * R-a: a browser command already sent before an e-stop may still take effect (D-008).
 * R-b: thread affinity of `LatestFrameBuffer` and `MetricsRegistry` is documented,
   not enforced.
+
+### D-033: Local STT is faster-whisper `tiny.en` by default; `base.en` is optional
+**Status:** accepted, implemented (v0.2, P3)
+**Decision:** `adapters/stt/whisper.py` adapts faster-whisper (extra `stt`) to the
+streaming STT contract: pre-roll, periodic partials (skipped, not queued, while the
+engine is busy), one FINAL per utterance with a timeout, and no transcript for empty,
+no-speech or low-confidence results. The default model is `tiny.en` (int8, 2 CPU
+threads). `livedesk transcribe-test --model base.en` is the accuracy option.
+**Evidence** (`benchmarks/results/v0.2/stt/`: 73 LibriSpeech dev-clean clips, real
+engine on recorded speech, not microphone input; this WSL2 machine):
+
+| Model | WER | Latency P50 (all clips) | Latency P50 (clips < 4 s) | RTF | RSS |
+|---|---|---|---|---|---|
+| `tiny.en` | 11.5% | 865 ms | 822 ms | 0.14 | ~430 MB |
+| `base.en` | 9.1% | 1670 ms | 1522 ms | 0.28 | ~620 MB |
+
+**Why `tiny.en`:** Whisper encodes a padded 30 s window, so short commands do not
+transcribe proportionally faster. There is a fixed floor of ~0.8 s (`tiny.en`) or
+~1.5 s (`base.en`) after end of speech, on top of the VAD hangover. For a real-time
+agent that floor dominates; `tiny.en` halves it for about 2 points of WER. Four engine
+threads saved only ~70 ms, so 2 threads leave headroom for Chromium and the event loop.
+**Known limits:**
+* The WER uses a simple normaliser (case, punctuation). "Mr." vs "MISTER" and US vs
+  UK spellings count as errors, so the figure is pessimistic against Whisper's own
+  normaliser.
+* The corpus is read speech, not commands.
+* The latency floor makes STT the largest real contributor to speech-end → action.
+  Candidates for P20: a variable-length encoder model, or acting on stable partials.
+* faster-whisper 1.2.1 is incompatible with PyAV 19, so the extra pins `av<19`.
+
+### D-034: Silero VAD for real audio, the energy VAD for synthetic audio
+**Status:** accepted, implemented (v0.2, P2.4)
+**Decision:** `adapters/audio/silero.py` streams Silero VAD v6 (ONNX, bundled with
+faster-whisper, onnxruntime on one thread) behind the existing `VAD` protocol, with
+hysteresis (0.5 on, 0.35 off) and the same debounce as `EnergyVAD`.
+`RuntimeConfig.vad="auto"` picks Silero for the microphone, when installed, and the
+energy VAD for synthetic voice.
+**Evidence** (`benchmarks/results/v0.2/vad/vad_compare.json`; the ground truth comes
+from noise-only lead-ins built into each clip):
+* clean speech: both detect 73/73 with no false starts. Silero splits utterances less
+  (1.23 segments per clip vs 1.88);
+* 10 dB SNR: energy false-starts on noise in 67/73 clips and detects only 6. At
+  5 dB it never leaves "speech". Silero: 73/73 detected, 0 false starts;
+* non-speech (white or pink noise, hum, coughs, the v0.1 synthetic tone): energy
+  triggers on 5 of 6 signals; Silero triggers on none;
+* cost: 7.4 ms of CPU per second of audio for Silero, vs 0.7 ms for energy.
+
+**Consequence:** the v0.1 synthetic scenarios (tone "speech", noise "cough") are only
+meaningful with the energy VAD, and they keep it. Coughs no longer pause the agent
+with Silero, which removes a v0.1 limitation on real audio.

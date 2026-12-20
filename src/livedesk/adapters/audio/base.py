@@ -261,7 +261,7 @@ def _sounddevice_stream(
     sample_rate: int, blocksize: int, on_block: Callable[[NDArray[np.float32]], None]
 ) -> object:
     try:
-        import sounddevice as sd  # type: ignore[import-not-found]
+        import sounddevice as sd  # type: ignore[import-untyped,import-not-found,unused-ignore]
     except (ImportError, OSError) as exc:
         raise AudioDeviceUnavailableError(
             "microphone capture needs the sounddevice package (not a project dependency: "

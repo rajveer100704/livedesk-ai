@@ -35,9 +35,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from livedesk.adapters.audio.base import Segment, SoundDeviceCapture, SyntheticAudioSource
-from livedesk.adapters.audio.vad import EnergyVAD
-from livedesk.adapters.stt.base import ScriptedSTT
+from livedesk.adapters.audio.base import Segment, SyntheticAudioSource
+from livedesk.adapters.audio.devices import AudioCaptureConfig, AudioDeviceManager
+from livedesk.adapters.audio.microphone import MicrophoneSource
+from livedesk.adapters.audio.vad import VAD, EnergyVAD
+from livedesk.adapters.stt.base import ScriptedSTT, StreamingSTTAdapter
+from livedesk.adapters.stt.whisper import FasterWhisperTranscriber, WhisperSTT
 from livedesk.adapters.tts.base import StreamingTTSAdapter
 from livedesk.core.buffers import LatestFrameBuffer
 from livedesk.core.clock import Clock, MonotonicClock
@@ -77,7 +80,14 @@ class RuntimeConfig:
     mode: OperatingMode = OperatingMode.CONTROLLED_AUTONOMOUS
     instruction: str | None = None  # typed instruction at start
     voice: Sequence[VoiceTurn] = ()
+    # Real microphone input (v0.2): MicrophoneSource → VAD → local Whisper STT.
     mic: bool = False
+    audio_capture: AudioCaptureConfig | None = None  # device, rate, bounds
+    # "auto": Silero for the microphone when the 'stt' extra is installed, else energy.
+    # Synthetic voice always uses energy: Silero (correctly) rejects the synthetic tone.
+    vad: Literal["auto", "energy", "silero"] = "auto"
+    stt_model: str = "tiny.en"  # faster-whisper model for the microphone path (D-033)
+    stt_engine: StreamingSTTAdapter | None = None  # injected STT (tests)
     mock_profile: LatencyProfile = field(default_factory=LatencyProfile)
     mock_faults: Sequence[Fault] = ()
     synthetic_capture_latency_s: float = 0.0
@@ -97,6 +107,21 @@ class RuntimeConfig:
     # which is what the benchmark uses.
     tts: StreamingTTSAdapter | None = None
     mock_seed: int = 11
+
+
+def make_vad(kind: str, *, microphone: bool) -> VAD:
+    """Choose the VAD (D-034). ``auto`` = Silero for real audio when available."""
+    if kind == "energy" or (kind == "auto" and not microphone):
+        return EnergyVAD()
+    try:
+        from livedesk.adapters.audio.silero import SileroVAD
+
+        return SileroVAD()
+    except (ImportError, RuntimeError) as exc:
+        if kind == "silero":
+            raise
+        log.warning("Silero VAD unavailable (%s); using the energy VAD", exc)
+        return EnergyVAD()
 
 
 def voice_script(turns: Sequence[VoiceTurn], tail_s: float = 1.0) -> list[Segment]:
@@ -120,8 +145,10 @@ class Runtime:
         *,
         clock: Clock | None = None,
         model: ModelAdapter | None = None,
+        audio_manager: AudioDeviceManager | None = None,
     ) -> None:
         self.cfg = config
+        self._audio_manager = audio_manager
         self.clock = clock or MonotonicClock()
         self.session_id = uuid.uuid4().hex[:12]
         self.bus = EventBus(self.clock, session_id=self.session_id)
@@ -140,6 +167,8 @@ class Runtime:
         self.inference: InferenceLoop | None = None
         self.execute: ExecutionLoop | None = None
         self.listen: ListenLoop | None = None
+        self.microphone: MicrophoneSource | None = None
+        self.vad: VAD | None = None
         self.perms = PermissionManager()
         self._stop_when: Callable[[], str | None] | None = None
         self._extra_loops: list[Loop] = []
@@ -263,18 +292,26 @@ class Runtime:
     def _make_listen(self) -> ListenLoop:
         cfg = self.cfg
         audio_writer = self.state.audio.claim_writer("listen")
+        stt: StreamingSTTAdapter
         if cfg.mic:
-            audio: Any = SoundDeviceCapture(self.clock)
-            stt_utterances: list[str | None] = []
+            audio: Any = MicrophoneSource(
+                self.clock, cfg.audio_capture, manager=self._audio_manager,
+                on_overflow=lambda c: self.listen.report_overflow(c.seq) if self.listen else None,
+            )  # fmt: skip
+            self.microphone = audio
+            stt = cfg.stt_engine or WhisperSTT(
+                self.clock, FasterWhisperTranscriber(cfg.stt_model), metrics=self.metrics
+            )
         else:
             audio = SyntheticAudioSource(self.clock, voice_script(cfg.voice))
-            stt_utterances = [t.text for t in sorted(cfg.voice, key=lambda v: v.at_s)]
-        stt = ScriptedSTT(
-            self.clock, stt_utterances, words_per_second=cfg.stt_words_per_second,
-            final_latency_s=cfg.stt_final_latency_s,
-        )  # fmt: skip
+            utterances = [t.text for t in sorted(cfg.voice, key=lambda v: v.at_s)]
+            stt = cfg.stt_engine or ScriptedSTT(
+                self.clock, utterances, words_per_second=cfg.stt_words_per_second,
+                final_latency_s=cfg.stt_final_latency_s,
+            )  # fmt: skip
+        self.vad = make_vad(cfg.vad, microphone=cfg.mic)
         self.listen = ListenLoop(
-            audio, EnergyVAD(), stt, self.intent, audio_writer, self.bus, self.metrics
+            audio, self.vad, stt, self.intent, audio_writer, self.bus, self.metrics
         )
         return self.listen
 

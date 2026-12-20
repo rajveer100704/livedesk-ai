@@ -1,0 +1,139 @@
+{
+ "categories": {
+  "speech": "recorded human speech (LibriSpeech, CC BY 4.0), clean and with white noise; 0.5 s noise-only lead-in and 0.8 s tail give ground truth by construction",
+  "nonspeech": "synthetic non-speech signals generated in code (3 s each)",
+  "not_covered": "real microphone input (needs a person: livedesk mic-test)"
+ },
+ "settings": {
+  "energy": {
+   "threshold": 0.02,
+   "floor_ratio": 3.0,
+   "start_ms": 60,
+   "end_silence_ms": 400,
+   "floor_alpha": 0.05,
+   "_in_speech": false,
+   "_voiced_ns": 0,
+   "_unvoiced_ns": 0,
+   "_first_voiced_ns": null,
+   "_last_voiced_end_ns": 0,
+   "_floor": 0.0
+  },
+  "silero": {
+   "threshold": 0.5,
+   "neg_threshold": 0.35,
+   "start_ms": 64,
+   "end_silence_ms": 400
+  }
+ },
+ "environment": {
+  "timestamp_utc": "2026-12-20T08:04:57+00:00",
+  "python": "3.12.3",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+  "cpu_count": 4,
+  "memory_gb": 4.8,
+  "livedesk": "0.1.0",
+  "faster_whisper": "1.2.1",
+  "ctranslate2": "4.9.4"
+ },
+ "speech": {
+  "clean": {
+   "energy": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.88,
+    "cpu_ms_per_audio_s": 0.729
+   },
+   "silero": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.23,
+    "cpu_ms_per_audio_s": 7.636
+   }
+  },
+  "snr20": {
+   "energy": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.89,
+    "cpu_ms_per_audio_s": 0.689
+   },
+   "silero": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.49,
+    "cpu_ms_per_audio_s": 7.22
+   }
+  },
+  "snr10": {
+   "energy": {
+    "clips": 73,
+    "false_start_in_lead": 67,
+    "detected": 6,
+    "ended": 7,
+    "segments_per_clip_mean": 1.05,
+    "cpu_ms_per_audio_s": 0.734
+   },
+   "silero": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.41,
+    "cpu_ms_per_audio_s": 7.373
+   }
+  },
+  "snr5": {
+   "energy": {
+    "clips": 73,
+    "false_start_in_lead": 73,
+    "detected": 0,
+    "ended": 0,
+    "segments_per_clip_mean": 1.0,
+    "cpu_ms_per_audio_s": 0.708
+   },
+   "silero": {
+    "clips": 73,
+    "false_start_in_lead": 0,
+    "detected": 73,
+    "ended": 73,
+    "segments_per_clip_mean": 1.44,
+    "cpu_ms_per_audio_s": 7.237
+   }
+  }
+ },
+ "nonspeech_false_starts": {
+  "white_noise": {
+   "energy": 1,
+   "silero": 0
+  },
+  "pink_noise": {
+   "energy": 1,
+   "silero": 0
+  },
+  "hum_50hz": {
+   "energy": 1,
+   "silero": 0
+  },
+  "keyboard_clicks": {
+   "energy": 0,
+   "silero": 0
+  },
+  "cough_bursts": {
+   "energy": 3,
+   "silero": 0
+  },
+  "v0.1_synthetic_speech_tone": {
+   "energy": 1,
+   "silero": 0
+  }
+ }
+}
