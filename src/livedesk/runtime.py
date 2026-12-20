@@ -154,8 +154,12 @@ class Runtime:
         clock: Clock | None = None,
         model: ModelAdapter | None = None,
         audio_manager: AudioDeviceManager | None = None,
+        surface: Any | None = None,
     ) -> None:
+        """``surface``: an already-started surface to drive (e.g. a browser session from
+        BrowserSessionManager). The runtime still closes it at shutdown."""
         self.cfg = config
+        self._surface_override = surface
         self._audio_manager = audio_manager
         self.clock = clock or MonotonicClock()
         self.session_id = uuid.uuid4().hex[:12]
@@ -185,6 +189,12 @@ class Runtime:
     # -- construction ------------------------------------------------------------------
 
     async def _make_surface(self) -> Any:
+        if self._surface_override is not None:
+            if self.cfg.surface == "browser":
+                from livedesk.adapters.browser import ORIGIN
+
+                self.perms = PermissionManager((ORIGIN,))
+            return self._surface_override
         if self.cfg.surface == "browser":
             from livedesk.adapters.browser import ORIGIN, PlaywrightSurface
 

@@ -28,7 +28,9 @@
 | P5.2 | P0 | Full duplex: mic → … → speaker, barge-in cancels playback | done (software) | unit (9), integration (2), eval | `EchoGuard` (D-035): half/full duplex, transcript echo filter; 4 mutations caught; echo eval with real Piper and Whisper over a simulated room path (`benchmarks/results/v0.2/echo`) | Real-room run: owner |
 | P6.1 | P1 | `BrowserSessionManager` (ownership, expiry, limits, isolation tests) | done | unit (8), real Chromium (1) | `adapters/browser_sessions.py`; D-037; docs/BROWSER_WORKERS.md; context-sharing mutation caught; 3 sessions use 757 MB shared vs 1,631 MB separate | — |
 | P6.2 | P1 | Extra actions (select, read text) and allowlisted multi-page navigation | todo | | | — |
-| P7–P10 | P1 | FastAPI control plane, auth, versioned WebSocket protocol, PostgreSQL schema and migrations, production UI, containers, Fly.io config | todo | | | Docker Desktop running; billing (owner) for the real deploy |
+| P7 | P1 | FastAPI control plane: cookie auth, Origin/CSRF checks, login throttle, ownership, versioned WebSocket protocol `livedesk.v1`, CLI `serve`/`admin`/`db` | done | server API (11 tests × SQLite and PostgreSQL) | `livedesk/server/`; D-038; docs/API.md; ownership, Origin, throttle and logout mutations caught; real `livedesk serve` smoke-tested with curl | — |
+| P8 | P1 | PostgreSQL schema, Alembic migrations, audit persisted to the DB | done | migration drift and up/down test (SQLite and PostgreSQL 16.16) | `server/db.py`, `server/migrations/`; CI job `postgres` runs on a service container | — |
+| P9–P10 | P1 | Production UI, containers, Fly.io config | todo | | | Docker Desktop running; billing (owner) for the real deploy |
 | P11 | P1 | Per-stage latency metrics, structured logs, correlation IDs | todo | | | — |
 | P12–P13 | P1 | Categorised v0.2 benchmarks and ablations | todo | | | Real categories need the owner, a key or billing |
 | P14 | P1 | Threat model, security tests, privacy and retention policies | todo | | | — |
@@ -70,6 +72,7 @@
   * P4.2 (live evaluation) remains blocked on an API key and a budget.
   * Suite: 343 passed.
 * 2026-12-20: P6.1.
+* 2026-12-20: P7 and P8.
   * Added `BrowserSessionManager`: one shared Chromium, one context per session,
     with owner-bound unguessable ids, limits that refuse rather than evict, idle
     and lifetime expiry, and crash recovery.

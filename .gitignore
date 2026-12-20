@@ -38,3 +38,6 @@ Thumbs.db
 .local-libs/
 # Local runtime output (audit logs, benchmark scratch)
 .livedesk/
+
+# control-plane local database (v0.2 server)
+livedesk-server.db*

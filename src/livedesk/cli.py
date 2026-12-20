@@ -316,7 +316,16 @@ def main(argv: list[str] | None = None) -> int:
     ts.add_argument("--cancel-after", type=float, metavar="SECONDS",
                     help="cancel playback after this long (barge-in check)")  # fmt: skip
 
+    from livedesk.server.cli import add_parsers as add_server_parsers
+
+    add_server_parsers(sub)
+
     args = p.parse_args(argv)
+    if args.cmd in ("serve", "db", "admin"):
+        from livedesk.server.cli import run as server_run
+
+        configure_logging("INFO" if args.cmd == "serve" else "WARNING", sys.stderr)
+        return server_run(args)
     if args.cmd == "tts-test":
         configure_logging("WARNING", sys.stderr)
         return asyncio.run(_tts_test(args.text, args.cancel_after))

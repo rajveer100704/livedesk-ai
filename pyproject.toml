@@ -32,6 +32,17 @@ livedesk = "livedesk.cli:main"
 desktop = ["mss>=10.2,<11"]
 # Real model provider (Claude via the official SDK). D-027. Needs credentials.
 anthropic = ["anthropic>=1.0,<2"]
+# Multi-user control plane (D-038): API, auth, WebSocket protocol, PostgreSQL (asyncpg,
+# Apache-2.0) or SQLite (aiosqlite) through SQLAlchemy; migrations with Alembic.
+server = [
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "websockets>=13,<18",
+    "sqlalchemy[asyncio]>=2.0,<3",
+    "alembic>=1.13,<2",
+    "asyncpg>=0.30,<1",
+    "aiosqlite>=0.20,<1",
+]
 # Sandboxed Chromium surface (capture + actions). D-028. Browser: `playwright install chromium`.
 browser = ["playwright>=1.48,<2"]
 # Real microphone/speaker I/O (v0.2): PortAudio via sounddevice (macOS/Windows/Linux)
@@ -52,6 +63,7 @@ dev = [
     "hypothesis>=6",
     "ruff>=0.6",
     "mypy>=1.11",
+    "httpx>=0.27,<1",  # Starlette's TestClient (server tests)
 ]
 
 [build-system]

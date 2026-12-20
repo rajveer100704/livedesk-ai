@@ -652,3 +652,57 @@ session its own browser context.
 **Not covered:** process-level isolation between users. A Chromium renderer exploit
 could cross contexts in the same process. For mutually untrusted users, run one
 manager per container (see the deployment docs).
+
+### D-038: Control plane: FastAPI, cookie sessions, one Runtime per agent session
+**Status:** accepted, implemented (v0.2, P7 and P8)
+**Decision:** an optional `server` extra (`livedesk.server`) serves many users from one
+process.
+* Each agent session is a full v0.1 `Runtime` owned by one user. A browser surface
+  comes from the shared `BrowserSessionManager` (D-037).
+* Clients talk to a session over a versioned WebSocket protocol, `livedesk.v1`.
+* State lives in PostgreSQL in production and SQLite locally, through SQLAlchemy Core
+  and Alembic migrations. The tables are users, auth sessions, agent sessions and
+  audit events.
+* Authentication uses server-side sessions in an `HttpOnly; Secure; SameSite=Strict`
+  cookie. The database stores only the SHA-256 of each token. Passwords are hashed
+  with scrypt (standard library).
+* CSRF defence: an `Origin` allowlist on every state-changing request and on every
+  WebSocket upgrade, plus a mandatory JSON content type.
+* Throttling: 5 failed logins per username or address in 15 minutes gives 429.
+* Every session route checks ownership. Another user's session id is
+  indistinguishable from a missing one.
+
+**Why:**
+* The v0.1 runtime is already session-shaped: one bus, one audit chain, one safety
+  manager. Running one per user reuses the tested safety model unchanged instead of
+  building a second, multi-tenant agent.
+* Cookie sessions rather than bearer tokens (JWT): logout and password reset take
+  effect server-side immediately (tested), and the token is never readable by page
+  JavaScript.
+* scrypt is in the standard library, so it adds no dependency. Its parameters are
+  N=2^15, r=8, p=1.
+* asyncpg (Apache-2.0) rather than psycopg (LGPL), keeping the dependency licences
+  permissive.
+
+**Verified:**
+* 12 tests, run on SQLite and on a real PostgreSQL 16.16. Locally that server is
+  unpacked to user space; CI runs it as a service container. The tests cover:
+  * hardened cookie flags, and that only the token hash is stored;
+  * throttling;
+  * Origin and content-type rejection;
+  * two-user isolation over REST and WebSocket;
+  * per-user limits;
+  * the WebSocket handshake rules;
+  * the full instruct → done flow;
+  * that the persisted audit is an intact hash chain;
+  * server-side logout and idle expiry;
+  * that migrations match the code exactly.
+* Mutation checks: removing the ownership check, the Origin check, the throttle or the
+  server-side logout each fails a test.
+
+**Limits:**
+* Login throttling is per process. Run more than one instance only behind a proxy
+  that rate-limits.
+* There is no self-service sign-up: accounts are created with `livedesk admin
+  create-user`.
+* Mock sessions are labelled `mock (rule-based planner, not AI)` in every response.

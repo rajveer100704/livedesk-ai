@@ -84,3 +84,36 @@ jobs:
         run: uv sync --locked
       - name: Default suite; extra-dependent modules must skip with a reason
         run: uv run pytest
+
+  postgres:
+    name: Server tests on PostgreSQL 16
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: livedesk
+          POSTGRES_DB: livedesk_test
+          # Throwaway container, reachable only from this job: no password in the repo.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U livedesk" --health-interval 2s
+          --health-timeout 5s --health-retries 30
+    env:
+      LIVEDESK_TEST_POSTGRES_URL: postgresql+asyncpg://livedesk@127.0.0.1:5432/livedesk_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install (locked, server extra)
+        run: uv sync --locked --extra server
+      - name: Server and migration tests (SQLite and PostgreSQL; none may skip)
+        run: |
+          uv run pytest tests/server -rs | tee pytest-out.txt
+          ! grep -q SKIPPED pytest-out.txt
