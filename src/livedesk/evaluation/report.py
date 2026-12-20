@@ -32,13 +32,14 @@ def percentile(values: Sequence[float], pct: float) -> float:
 def stats(values: Sequence[float]) -> dict[str, float | int | None]:
     v = [x for x in values if x is not None]
     if not v:
-        return {"n": 0, "p50": None, "p90": None, "p95": None, "mean": None, "min": None,
-                "max": None}  # fmt: skip
+        return {"n": 0, "p50": None, "p90": None, "p95": None, "p99": None, "mean": None,
+                "min": None, "max": None}  # fmt: skip
     return {
         "n": len(v),
         "p50": round(percentile(v, 50), 2),
         "p90": round(percentile(v, 90), 2),
         "p95": round(percentile(v, 95), 2),
+        "p99": round(percentile(v, 99), 2),  # nearest rank: with n < 100 this is the max
         "mean": round(sum(v) / len(v), 2),
         "min": round(min(v), 2),
         "max": round(max(v), 2),
