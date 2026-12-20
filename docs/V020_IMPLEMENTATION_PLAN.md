@@ -22,7 +22,7 @@
 | P2.5 | P1 | Microphone diagnostics page with an explicit permission flow | todo | | | — |
 | P3.1 | P0 | faster-whisper streaming adapter (partials, finals, cancel, timeout, bounded queues) | done | unit (12), integration | `tests/unit/test_whisper_stt.py` (two guards mutation-checked); `test_microphone_runtime.py`; `livedesk ui --mic` | Live mic run: owner |
 | P3.2 | P0 | `livedesk transcribe-test`; WER on a legally usable or generated corpus | done | eval | LibriSpeech 73 clips: `tiny.en` WER 11.5%, P50 865 ms; `base.en` 9.1%, 1670 ms (D-033) | — |
-| P4.1 | P0 | Context manager with token budget; prompt-injection policy; usage and cost accounting; budget guard; no silent fallback | todo | | | — |
+| P4.1 | P0 | Context manager with token budget; prompt-injection policy; usage and cost accounting; budget guard; no silent fallback | done | unit (17), integration (3) | `inference/context.py`, `inference/usage.py`; D-036; docs/MODEL_INTEGRATION.md; fixed a v0.1 bug where unexpected adapter errors stopped inference silently | — |
 | P4.2 | P0 | Live Claude evaluation | blocked | | | API key and budget (owner) |
 | P5.1 | P0 | Piper TTS plus audio output (interruptible, device selection, volume) | done | unit (7), hardware (2) | `PiperTTS`; real device at volume 0: first audio 68 ms, cancel 18 ms; `livedesk tts-test`; GPL engine user-installed (`scripts/setup_tts.sh`) | Audible check: owner (`LIVEDESK_ALLOW_SPEAKER=1`) |
 | P5.2 | P0 | Full duplex: mic → … → speaker, barge-in cancels playback | done (software) | unit (9), integration (2), eval | `EchoGuard` (D-035): half/full duplex, transcript echo filter; 4 mutations caught; echo eval with real Piper and Whisper over a simulated room path (`benchmarks/results/v0.2/echo`) | Real-room run: owner |
@@ -60,4 +60,12 @@
   * The echo evaluation shows the transcript filter alone fails on garbled
     distant-speaker echo, so half duplex is the default (D-035).
   * Suite: 317 passed.
-
+* 2026-12-20: P4.1.
+  * Added the trust boundary for page content, the context budget, usage and cost
+    metering, the spending and request guard, and `--budget-usd`.
+  * Found and fixed by running the no-credentials path: the SDK raises a plain
+    `TypeError`, which used to kill the in-flight inference with no
+    `inference.failed` event. It is now fatal and actionable, and any other
+    unexpected adapter error is reported without stopping the loop.
+  * P4.2 (live evaluation) remains blocked on an API key and a budget.
+  * Suite: 343 passed.

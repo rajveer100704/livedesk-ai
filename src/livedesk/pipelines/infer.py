@@ -327,6 +327,12 @@ class InferenceLoop:
                 except FatalModelError as exc:
                     self._fail(request, f"fatal: {exc}", attempts=attempt + 1)
                     return
+                except Exception as exc:  # an adapter bug must fail loudly, not kill the loop
+                    log.exception("model adapter raised %s", type(exc).__name__)
+                    self._fail(
+                        request, f"unexpected {type(exc).__name__}: {exc}", attempts=attempt + 1
+                    )
+                    return
         except asyncio.CancelledError:
             self._agent.update(
                 lambda s: replace(s, status=InferenceStatus.IDLE, cancelled=s.cancelled + 1)

@@ -20,6 +20,14 @@ Request shape:
 * the SDK's own retries are **disabled** (``max_retries=0``): the inference loop
   owns retries and timeouts, so they are counted, bounded and fakeable in one place.
 
+Context and spending (D-036):
+
+* the user turn is built by ``inference.context``: page content is fenced as untrusted
+  data and pruned to a token budget; the system prompt carries the trust boundary;
+* a :class:`~livedesk.inference.usage.UsageMeter` checks the session's spending and
+  request caps **before** each request, and records the usage the API reports after
+  it. A refusal is fatal; there is no fallback to another model.
+
 Credentials are resolved by the SDK (``ANTHROPIC_API_KEY`` or an ``ant auth login``
 profile). They are never logged or passed through this module.
 """
@@ -39,8 +47,9 @@ from livedesk.inference.base import (
     TextDelta,
     TransientModelError,
     system_prompt,
-    user_prompt,
 )
+from livedesk.inference.context import ContextBudget, ContextStats, build_user_prompt
+from livedesk.inference.usage import BudgetConfig, Usage, UsageMeter
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -66,6 +75,8 @@ class AnthropicModel:
         effort: str | None = None,
         max_tokens: int = 16_000,
         client: Any | None = None,
+        budget: BudgetConfig | None = None,
+        context: ContextBudget | None = None,
     ) -> None:
         self._sdk = _import_sdk()
         self.model = model or os.environ.get("LIVEDESK_MODEL", DEFAULT_MODEL)
@@ -75,6 +86,10 @@ class AnthropicModel:
         self._max_tokens = max_tokens
         self._client = client
         self._system = system_prompt()
+        self._context = context or ContextBudget()
+        self.meter = UsageMeter(self.model, budget)  # fatal if the model has no known price
+        self._system_tokens = len(self._system) // 3 + 1  # estimate; cached after the first call
+        self.last_context: ContextStats | None = None
 
     def _get_client(self) -> Any:
         if self._client is None:
@@ -84,7 +99,7 @@ class AnthropicModel:
                 raise FatalModelError(f"cannot create Claude client: {exc}") from exc
         return self._client
 
-    def _content(self, req: ModelRequest) -> list[dict[str, Any]]:
+    def _content(self, req: ModelRequest) -> tuple[list[dict[str, Any]], ContextStats]:
         blocks: list[dict[str, Any]] = []
         if req.image is not None:
             blocks.append(
@@ -97,18 +112,23 @@ class AnthropicModel:
                     },
                 }
             )
-        text = user_prompt(req)
+        text, stats = build_user_prompt(req, self._context)
         if req.image is not None and req.image.scale != 1.0:
             text += (
                 f"\nThe screenshot is scaled by {req.image.scale:.3f}; "
                 "give coordinates in viewport CSS pixels (divide image pixels by the scale)."
             )
         blocks.append({"type": "text", "text": text})
-        return blocks
+        return blocks, stats
 
     async def stream(self, request: ModelRequest) -> AsyncIterator[ModelEvent]:
         sdk = self._sdk
-        client = self._get_client()
+        content, stats = self._content(request)
+        self.last_context = stats
+        est_input = stats.est_input_tokens + self._system_tokens
+        client = self._get_client()  # no credentials: fatal, and not counted as a request
+        self.meter.check(est_input)  # raises FatalModelError: nothing is sent
+        received = False
         try:
             async with client.beta.messages.stream(
                 model=self.model,
@@ -116,44 +136,68 @@ class AnthropicModel:
                 system=[
                     {"type": "text", "text": self._system, "cache_control": {"type": "ephemeral"}}
                 ],
-                messages=[{"role": "user", "content": self._content(request)}],
+                messages=[{"role": "user", "content": content}],
                 output_config={"effort": self.effort},
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
             ) as stream:
                 async for event in stream:
+                    received = True
                     if event.type == "text" and event.text:
                         yield TextDelta(event.text)
                 final = await stream.get_final_message()
-        except (sdk.RateLimitError, sdk.OverloadedError, sdk.InternalServerError) as exc:
-            raise TransientModelError(f"{type(exc).__name__}: {_msg(exc)}") from exc
-        except sdk.APIConnectionError as exc:  # includes APITimeoutError
-            raise TransientModelError(f"{type(exc).__name__}: {_msg(exc)}") from exc
-        except (
-            sdk.AuthenticationError,
-            sdk.PermissionDeniedError,
-            sdk.BadRequestError,
-            sdk.NotFoundError,
-        ) as exc:
-            raise FatalModelError(f"{type(exc).__name__}: {_msg(exc)}") from exc
-        except sdk.APIStatusError as exc:
-            cls = TransientModelError if exc.status_code >= 500 else FatalModelError
-            raise cls(f"HTTP {exc.status_code}: {_msg(exc)}") from exc
+        except BaseException as exc:
+            if received:  # the request was processed and may be billed: charge an estimate
+                self.meter.record(Usage(input_tokens=est_input))
+            if isinstance(exc, sdk.APIError):
+                raise _classify(sdk, exc) from exc
+            if isinstance(exc, TypeError) and "authentication" in str(exc):
+                self.meter.void()  # raised while building the request: nothing was sent
+                raise FatalModelError(
+                    "no Anthropic credentials: run `ant auth login` or set ANTHROPIC_API_KEY"
+                ) from exc
+            raise
+        usage = final.usage
+        counts = Usage(
+            input_tokens=getattr(usage, "input_tokens", 0) or 0,
+            output_tokens=getattr(usage, "output_tokens", 0) or 0,
+            cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
+            cache_write_tokens=getattr(usage, "cache_creation_input_tokens", 0) or 0,
+        )
+        self.meter.record(counts)
         if final.stop_reason == "refusal":
             details = getattr(final, "stop_details", None)
             category = getattr(details, "category", None)
             raise FatalModelError(f"model refused (category={category})")
-        usage = final.usage
         yield StreamDone(
             str(final.stop_reason),
-            getattr(usage, "input_tokens", None),
-            getattr(usage, "output_tokens", None),
+            counts.input_tokens,
+            counts.output_tokens,
+            counts.cache_read_tokens,
+            counts.cache_write_tokens,
         )
 
     async def close(self) -> None:
         if self._client is not None:
             await self._client.close()
             self._client = None
+
+
+def _classify(sdk: Any, exc: Exception) -> Exception:
+    """Transient (retried by the inference loop) or fatal (never retried)."""
+    transient = (sdk.RateLimitError, sdk.OverloadedError, sdk.InternalServerError,
+                 sdk.APIConnectionError)  # fmt: skip  # APIConnectionError includes timeouts
+    fatal = (sdk.AuthenticationError, sdk.PermissionDeniedError, sdk.BadRequestError,
+             sdk.NotFoundError)  # fmt: skip
+    if isinstance(exc, transient):
+        return TransientModelError(f"{type(exc).__name__}: {_msg(exc)}")
+    if isinstance(exc, fatal):
+        return FatalModelError(f"{type(exc).__name__}: {_msg(exc)}")
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int):
+        cls = TransientModelError if status >= 500 else FatalModelError
+        return cls(f"HTTP {status}: {_msg(exc)}")
+    return TransientModelError(f"{type(exc).__name__}: {_msg(exc)}")
 
 
 def _msg(exc: Exception) -> str:

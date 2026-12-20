@@ -41,7 +41,8 @@ SCENARIOS: dict[str, dict[str, Any]] = {
 _SHOW = {
     EventKind.SPEECH_STARTED, EventKind.SPEECH_ENDED, EventKind.TRANSCRIPT_PARTIAL,
     EventKind.INTENT_SUPERSEDING, EventKind.INTENT_COMMITTED, EventKind.INFERENCE_STARTED,
-    EventKind.INFERENCE_FIRST_TOKEN, EventKind.INFERENCE_CANCELLED, EventKind.ACTION_PROPOSED,
+    EventKind.INFERENCE_FIRST_TOKEN, EventKind.INFERENCE_CANCELLED, EventKind.INFERENCE_FAILED,
+    EventKind.ACTION_PROPOSED,
     EventKind.ACTION_EXECUTED, EventKind.ACTION_REJECTED, EventKind.ACTION_CANCELLED,
     EventKind.APPROVAL_REQUESTED, EventKind.APPROVAL_DECIDED, EventKind.TASK_COMPLETED,
     EventKind.EMERGENCY_STOP, EventKind.INFERENCE_FAILED, EventKind.PARSE_ERROR,
@@ -62,7 +63,18 @@ def _printer(t0: list[int]) -> Any:
 
 
 def _config(args: argparse.Namespace, **extra: Any) -> RuntimeConfig:
+    budget = None
+    if args.model == "anthropic":
+        from livedesk.inference.usage import BudgetConfig
+
+        budget = BudgetConfig.from_env()
+        if args.budget_usd is not None:
+            budget = BudgetConfig(max_usd=args.budget_usd, max_requests=budget.max_requests)
+        print(f"# model=anthropic: REAL API calls, billed to your Anthropic account; "
+              f"session cap ${budget.max_usd:.2f}, {budget.max_requests} requests",
+              file=sys.stderr, flush=True)  # fmt: skip
     return RuntimeConfig(
+        model_budget=budget,
         surface=args.surface,
         model=args.model,
         mode=OperatingMode(args.mode),
@@ -116,6 +128,7 @@ async def _demo(args: argparse.Namespace) -> int:
     print(json.dumps(summarize(rt), indent=2))
     for line in tts.spoken:
         print(f"# would speak (RecordingTTS, no audio output): {line}")
+    _print_usage(rt)
     print(f"# stop: {outcome.stop_reason}; ok={outcome.ok}")
     return 0 if outcome.ok else 1
 
@@ -150,6 +163,7 @@ async def _ui(args: argparse.Namespace) -> int:
     await ui.bound.wait()
     print(f"LiveDesk UI: {ui.url}  (the URL carries the session token; Ctrl+C to stop)", flush=True)
     outcome = await task
+    _print_usage(rt)
     print(f"stopped: {outcome.stop_reason}")
     return 0 if outcome.ok else 1
 
@@ -191,6 +205,19 @@ async def _tts_test(text: str, cancel_after: float | None) -> int:
     return 0
 
 
+def _print_usage(rt: Runtime) -> None:
+    agent = rt.state.agent.get()
+    if agent.failures:
+        print(f"# MODEL FAILED {agent.failures}x; last error: {agent.last_error}", flush=True)
+    meter = getattr(rt.model, "meter", None)
+    if meter is not None:
+        u = meter.snapshot()
+        print(f"# model usage: {u['requests']} requests, {u['input_tokens']} in / "
+              f"{u['output_tokens']} out / {u['cache_read_tokens']} cache-read tokens; "
+              f"estimated ${u['estimated_cost_usd']:.4f} (prices as of {u['prices_as_of']}; "
+              "your bill is authoritative)")  # fmt: skip
+
+
 def _verify(args: argparse.Namespace) -> int:
     from livedesk.safety.audit import verify
 
@@ -208,6 +235,9 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--model", choices=["mock", "anthropic"], default="mock")
         sp.add_argument("--mode", choices=[m.value for m in OperatingMode],
                         default=OperatingMode.CONTROLLED_AUTONOMOUS.value)  # fmt: skip
+        sp.add_argument("--budget-usd", type=float,
+                        help="--model anthropic: session spending cap in USD (default 0.50 or "
+                             "LIVEDESK_BUDGET_USD)")  # fmt: skip
         sp.add_argument("--audit", help="append the hash-chained audit log to this file")
         sp.add_argument("--log-level", default="WARNING")
 

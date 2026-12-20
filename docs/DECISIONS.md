@@ -599,3 +599,33 @@ different words. Half duplex does not depend on transcription. `full` is for
 headphones or OS echo cancellation (e.g. PulseAudio `module-echo-cancel`).
 **Cost of half:** the user cannot interrupt a prompt by voice. Prompts are at most
 about 3 s; the stop button and e-stop still work.
+
+### D-036: Page content is untrusted; real model spending is capped before each call
+**Status:** accepted, implemented (v0.2, P4). **Live validation: blocked** (no API key).
+
+**Decision:**
+* The user turn is built by `inference/context.py`. Page-derived text (labels, URL,
+  history) is JSON-encoded with angle brackets escaped, capped, and fenced in
+  `<page_content>`. The system prompt declares that block, and screenshot text,
+  to be untrusted data.
+* Elements are pruned to a 3,000-token text estimate, keeping enabled, on-screen
+  elements first. The prompt states how many were omitted.
+* `inference/usage.py` meters reported tokens, including cache reads and writes,
+  and prices them from a dated table.
+* `UsageMeter.check` refuses a request **before sending** if the session's request
+  cap is reached, or if the amount spent plus the estimated input plus a 4,000-token
+  output reserve would exceed the USD cap (default $0.50). An unpriced model cannot
+  run.
+* Refusals are `FatalModelError`s, and there is no fallback to another model.
+
+**Why:**
+* Escaping and fencing make it impossible for page text to impersonate the
+  instruction line. Whether the model *obeys* injected text can only be measured
+  live, so the safety layer, not the prompt, remains the enforcement point.
+* A pre-call check bounds overshoot to one request's output above its reserve; a
+  post-call check would let a loop overspend.
+
+**Found while building it:** a non-`ModelError` exception from an adapter (the SDK's
+`TypeError` when no credentials resolve) ended in-flight inference with no event and
+left the agent inert. That was a v0.1 bug. The inference loop now reports such errors
+as `inference.failed` and keeps running.

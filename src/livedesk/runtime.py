@@ -53,6 +53,7 @@ from livedesk.core.metrics import MetricsRegistry
 from livedesk.core.state import AppState, OperatingMode, SessionState
 from livedesk.inference.base import ModelAdapter
 from livedesk.inference.mock import DeterministicMockModel, Fault, LatencyProfile
+from livedesk.inference.usage import BudgetConfig
 from livedesk.pipelines.announce import AnnounceLoop
 from livedesk.pipelines.execute import ExecutionConfig, ExecutionLoop
 from livedesk.pipelines.infer import InferenceConfig, InferenceLoop
@@ -79,6 +80,7 @@ class VoiceTurn:
 class RuntimeConfig:
     surface: Literal["synthetic", "browser"] = "synthetic"
     model: Literal["mock", "anthropic"] = "mock"
+    model_budget: BudgetConfig | None = None  # real model: spending/request caps (D-036)
     mode: OperatingMode = OperatingMode.CONTROLLED_AUTONOMOUS
     instruction: str | None = None  # typed instruction at start
     voice: Sequence[VoiceTurn] = ()
@@ -204,7 +206,7 @@ class Runtime:
         if self.cfg.model == "anthropic":
             from livedesk.inference.anthropic_adapter import AnthropicModel
 
-            return AnthropicModel()
+            return AnthropicModel(budget=self.cfg.model_budget)
         return DeterministicMockModel(
             self.clock,
             profile=self.cfg.mock_profile,
@@ -344,6 +346,9 @@ class Runtime:
                 await close_tts()
         if self.echo is not None:
             self.echo.close()
+        meter = getattr(self.model, "meter", None)
+        if meter is not None:  # real model: tokens and estimated cost, kept with the audit (D-036)
+            self.audit.append("model_usage", **meter.snapshot())
         self.audit.close()
 
     def add_loop(self, loop: Loop) -> None:
@@ -467,5 +472,7 @@ def summarize(rt: Runtime) -> dict[str, Any]:
         ],
         "model_calls": len(list(ev(EventKind.INFERENCE_STARTED))),
         "inference_cancelled": len(list(ev(EventKind.INFERENCE_CANCELLED))),
+        "inference_failed": len(list(ev(EventKind.INFERENCE_FAILED))),
+        "last_model_error": rt.state.agent.get().last_error,
         "suppressed": rt.state.agent.get().suppressed,
     }  # fmt: skip
