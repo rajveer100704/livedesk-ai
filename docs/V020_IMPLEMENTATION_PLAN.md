@@ -30,7 +30,8 @@
 | P6.2 | P1 | Extra actions (select, read text) and allowlisted multi-page navigation | todo | | | — |
 | P7 | P1 | FastAPI control plane: cookie auth, Origin/CSRF checks, login throttle, ownership, versioned WebSocket protocol `livedesk.v1`, CLI `serve`/`admin`/`db` | done | server API (11 tests × SQLite and PostgreSQL) | `livedesk/server/`; D-038; docs/API.md; ownership, Origin, throttle and logout mutations caught; real `livedesk serve` smoke-tested with curl | — |
 | P8 | P1 | PostgreSQL schema, Alembic migrations, audit persisted to the DB | done | migration drift and up/down test (SQLite and PostgreSQL 16.16) | `server/db.py`, `server/migrations/`; CI job `postgres` runs on a service container | — |
-| P9–P10 | P1 | Production UI, containers, Fly.io config | todo | | | Docker Desktop running; billing (owner) for the real deploy |
+| P9 | P1 | Production web client (sign-in, sessions, live session view, approvals, e-stop, audit) | done | real Chromium + real uvicorn end to end (1); v0.1 UI XSS (1) | `server/static/`; D-039 (no Next.js: strict CSP); C24 fixed in the v0.1 UI; innerHTML mutation caught; 6/6 repeated runs pass | — |
+| P10 | P1 | Containers, compose, Fly.io config | todo | | | Docker Desktop running; billing (owner) for the real deploy |
 | P11 | P1 | Per-stage latency metrics, structured logs, correlation IDs | todo | | | — |
 | P12–P13 | P1 | Categorised v0.2 benchmarks and ablations | todo | | | Real categories need the owner, a key or billing |
 | P14 | P1 | Threat model, security tests, privacy and retention policies | todo | | | — |
@@ -73,6 +74,7 @@
   * Suite: 343 passed.
 * 2026-12-20: P6.1.
 * 2026-12-20: P7 and P8.
+* 2026-12-20: C24 (v0.1 UI approval bypass) found and fixed; P9.
   * Added `BrowserSessionManager`: one shared Chromium, one context per session,
     with owner-bound unguessable ids, limits that refuse rather than evict, idle
     and lifetime expiry, and crash recovery.

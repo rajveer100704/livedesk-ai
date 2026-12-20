@@ -34,12 +34,14 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from importlib import resources
 from typing import Any
 
 import anyio
 import anyio.abc
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
@@ -161,6 +163,15 @@ def create_app(
             raise HTTPException(404, "no such session") from exc
 
     guard = [Depends(check_origin)]
+
+    # -- web client (static ES modules, same origin; D-039) ----------------------------------
+
+    static_dir = resources.files("livedesk.server") / "static"
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    @app.get("/", include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(str(static_dir / "index.html"), media_type="text/html")
 
     # -- health ----------------------------------------------------------------------------
 

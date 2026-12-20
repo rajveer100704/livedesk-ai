@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveDesk AI</title>
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <h1>LiveDesk AI</h1>
+  <span id="who" class="muted"></span>
+  <button id="logout" type="button" hidden>Sign out</button>
+</header>
+
+<main>
+  <p id="notice" class="notice" role="alert" hidden></p>
+
+  <section id="view-login" hidden aria-labelledby="login-h">
+    <h2 id="login-h">Sign in</h2>
+    <form id="login-form" class="card narrow">
+      <label>Username <input id="login-user" name="username" autocomplete="username" required maxlength="64"></label>
+      <label>Password <input id="login-pass" name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+      <button type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <section id="view-home" hidden aria-labelledby="home-h">
+    <h2 id="home-h">Your sessions</h2>
+    <p><button id="new-session" type="button">Start a new session</button></p>
+    <table class="card">
+      <thead><tr><th scope="col">Started</th><th scope="col">Surface</th><th scope="col">Model</th><th scope="col">Status</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+      <tbody id="sessions"></tbody>
+    </table>
+  </section>
+
+  <section id="view-session" hidden aria-labelledby="session-h">
+    <div class="row">
+      <h2 id="session-h">Session</h2>
+      <span id="model-badge" class="badge"></span>
+      <span id="conn" class="muted" role="status"></span>
+    </div>
+    <div class="controls card">
+      <button id="estop" type="button" class="estop">EMERGENCY STOP</button>
+      <button id="reset" type="button">Reset e-stop</button>
+      <label>Mode
+        <select id="mode">
+          <option value="observe_only">observe only</option>
+          <option value="approval">approval</option>
+          <option value="controlled_autonomous">controlled autonomous</option>
+        </select>
+      </label>
+      <label><input id="live" type="checkbox" checked> Live view</label>
+      <span id="safety" role="status"></span>
+      <button id="end-session" type="button">End session</button>
+      <button id="back" type="button">Back to sessions</button>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <form id="instruct-form" class="row">
+          <label class="grow"><span class="sr">Instruction</span>
+            <input id="instruction" maxlength="500" placeholder="Type an instruction, e.g. search for machine learning courses" autocomplete="off"></label>
+          <button type="submit">Send</button>
+        </form>
+        <img id="frame" alt="Live view of the agent's screen">
+      </div>
+      <div class="card">
+        <h3>Approvals</h3>
+        <div id="approvals" aria-live="assertive"><p class="muted empty">none</p></div>
+        <h3>State</h3>
+        <dl id="state" class="kv"></dl>
+      </div>
+      <div class="card wide">
+        <h3>Events</h3>
+        <ol id="log" class="log" aria-live="off"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-audit" hidden aria-labelledby="audit-h">
+    <div class="row"><h2 id="audit-h">Audit record</h2><button id="audit-back" type="button">Back to sessions</button></div>
+    <p class="muted">Hash-chained record of the session's actions, approvals and safety events.</p>
+    <table class="card">
+      <thead><tr><th scope="col">#</th><th scope="col">Event</th><th scope="col">Details</th></tr></thead>
+      <tbody id="audit"></tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

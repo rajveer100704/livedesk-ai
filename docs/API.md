@@ -15,6 +15,50 @@ livedesk serve --host 127.0.0.1 --port 8000
 Passwords are never passed on the command line. Use the prompt, or pipe the password
 in with `--password-stdin`.
 
+Open the server's address in a browser to use the web client.
+
+## Web client
+
+The server ships a small client at `/`. It is plain ES modules from `/static`, with
+no build step and no npm dependencies (D-039). It provides:
+
+* sign-in and sign-out;
+* your sessions, live and ended, with the reason each one ended;
+* a new session, opened in a session view.
+
+The session view shows:
+
+* a model badge. Mock sessions read **MOCK: rule-based planner, not AI**;
+* the emergency stop and its reset;
+* the operating mode;
+* a 1 fps live view, which you can switch off;
+* an instruction box;
+* the approvals panel, with Approve and Deny for each pending action;
+* a state summary;
+* the event log.
+
+Each session's audit record has its own page. If the connection drops, the client
+reconnects with backoff.
+
+All text from the server is shown with `textContent`, never as HTML, because it can
+contain text from web pages. The CSP is `script-src 'self'` with no
+`'unsafe-inline'` and no `'unsafe-eval'`.
+
+A real-Chromium test (`tests/browser/test_web_client.py`) drives the whole flow
+against a real uvicorn server:
+
+* sign-in, including a wrong password;
+* starting a session, and the mock label;
+* the live view;
+* a completed task;
+* denying a destructive action;
+* resisting a hostile label that tries to approve itself;
+* ending the session;
+* the audit record;
+* sign-out surviving a reload.
+
+The test also fails on any CSP violation.
+
 ## Configuration (environment only)
 
 | Variable | Default | Meaning |
