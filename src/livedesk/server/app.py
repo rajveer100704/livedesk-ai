@@ -36,6 +36,8 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
+import anyio
+import anyio.abc
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -307,7 +309,6 @@ async def _serve_ws(ws: WebSocket, s: AgentSession) -> None:
                 await send({"type": "gap", "dropped": sub.dropped - reported})
                 reported = sub.dropped
             await send({"type": "event", "event": ev.as_dict()})
-        await send({"type": "closed", "reason": "session ended"})
 
     async def states() -> None:
         while True:
@@ -348,16 +349,25 @@ async def _serve_ws(ws: WebSocket, s: AgentSession) -> None:
                     await _close(ws, P.CLOSE_TOO_MANY_ERRORS)
                     return
 
-    tasks = [asyncio.create_task(c) for c in (events(), states(), frames(), receive())]
+    # Structured concurrency: when any part finishes (client gone, session ended,
+    # protocol error), the others are cancelled and awaited inside this block.
+    # An anyio task group composes with the server's own cancel scopes, so a cancel
+    # arriving mid-cleanup is never leaked as a bare CancelledError (seen in CI with
+    # raw asyncio tasks).
+    async def part(fn: Callable[[], Awaitable[Any]], tg: anyio.abc.TaskGroup) -> None:
+        try:
+            await fn()
+        except Exception as exc:  # the socket closed under a send, or the client left
+            log.debug("websocket %s: %s ended: %r", s.id[:8], fn.__name__, exc)
+        finally:
+            tg.cancel_scope.cancel()
+
     try:
-        await asyncio.wait(
-            [*tasks, asyncio.create_task(s.ended.wait())], return_when=asyncio.FIRST_COMPLETED
-        )
+        async with anyio.create_task_group() as tg:
+            for fn in (events, states, frames, receive, s.ended.wait):
+                tg.start_soon(part, fn, tg)
     finally:
         sub.close()
-        for t in tasks:
-            t.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
     if s.ended.is_set():
         with contextlib.suppress(Exception):
             await ws.send_json({"type": "closed", "reason": "session ended"})
