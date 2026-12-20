@@ -1,0 +1,93 @@
+[project]
+name = "livedesk"
+version = "0.1.0"
+description = "LiveDesk AI: a real-time, voice-driven, concurrent computer-use agent."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Rajveer Singh Saggu" }]
+requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=2.0",
+    "pillow>=11.0",
+    "pydantic>=2.9,<3",
+]
+
+[project.urls]
+Homepage = "https://rajveer100704.github.io/livedesk-ai/"
+Repository = "https://github.com/rajveer100704/livedesk-ai"
+Documentation = "https://github.com/rajveer100704/livedesk-ai/tree/main/docs"
+
+[project.scripts]
+livedesk = "livedesk.cli:main"
+
+[project.optional-dependencies]
+# Real desktop screen capture (X11/Wayland-XWayland, macOS, Windows). D-023.
+desktop = ["mss>=10.2,<11"]
+# Real model provider (Claude via the official SDK). D-027. Needs credentials.
+anthropic = ["anthropic>=1.0,<2"]
+# Sandboxed Chromium surface (capture + actions). D-028. Browser: `playwright install chromium`.
+browser = ["playwright>=1.48,<2"]
+# OpenTelemetry spans from the event timeline (observability/otel.py). D-032.
+otel = ["opentelemetry-sdk>=1.27,<2"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "hypothesis>=6",
+    "ruff>=0.6",
+    "mypy>=1.11",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]  # 1.27+: PEP 639 license metadata
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/livedesk"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config", "-ra", "-m", "not stress and not browser"]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
+markers = [
+    "stress: real-time / long-running tests; opt-in via `make test-stress`",
+    "browser: real headless Chromium via Playwright; opt-in via `make test-browser`",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC", "RUF", "SIM", "PT"]
+# PT018: compound asserts such as `x is not None and x.id == 1` read better unsplit,
+# and pytest still shows both operands on failure.
+ignore = [
+    "PT018",
+    # Typographic characters (×, –, …) are intentional in docstrings and comments.
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# One element per row reads better than wrapped constructor calls in the page table.
+"src/livedesk/sandbox/site.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["hypothesis.*"]
+follow_untyped_imports = true

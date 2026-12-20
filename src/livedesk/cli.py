@@ -1,0 +1,204 @@
+"""Command line: ``livedesk demo | ui | bench | verify-audit``."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from livedesk.adapters.tts.base import RecordingTTS
+from livedesk.core.events import Event, EventKind
+from livedesk.core.logs import configure_logging
+from livedesk.core.state import OperatingMode
+from livedesk.runtime import Runtime, RuntimeConfig, VoiceTurn, summarize, task_done
+
+SCENARIOS: dict[str, dict[str, Any]] = {
+    "search": {
+        "help": "spoken request: search for machine learning courses",
+        "voice": [VoiceTurn(0.3, "search for machine learning courses", 2.2)],
+    },
+    "interrupt": {
+        "help": "spoken request, then a mid-task change of mind (TEST 3)",
+        "voice": [
+            VoiceTurn(0.3, "search for machine learning courses", 2.2),
+            VoiceTurn(3.3, "actually open my calendar", 1.4),
+        ],
+    },
+    "danger": {
+        "help": "a destructive request that needs approval (TEST 9)",
+        "voice": [VoiceTurn(0.3, "delete all files", 1.0)],
+    },
+    "cough": {
+        "help": "a cough during execution: brief pause, task continues (TEST 8)",
+        "voice": [VoiceTurn(0.3, "open my calendar", 1.2), VoiceTurn(2.0, None, 0.15)],
+    },
+}
+
+_SHOW = {
+    EventKind.SPEECH_STARTED, EventKind.SPEECH_ENDED, EventKind.TRANSCRIPT_PARTIAL,
+    EventKind.INTENT_SUPERSEDING, EventKind.INTENT_COMMITTED, EventKind.INFERENCE_STARTED,
+    EventKind.INFERENCE_FIRST_TOKEN, EventKind.INFERENCE_CANCELLED, EventKind.ACTION_PROPOSED,
+    EventKind.ACTION_EXECUTED, EventKind.ACTION_REJECTED, EventKind.ACTION_CANCELLED,
+    EventKind.APPROVAL_REQUESTED, EventKind.APPROVAL_DECIDED, EventKind.TASK_COMPLETED,
+    EventKind.EMERGENCY_STOP, EventKind.INFERENCE_FAILED, EventKind.PARSE_ERROR,
+}  # fmt: skip
+
+
+def _printer(t0: list[int]) -> Any:
+    def show(ev: Event) -> None:
+        if ev.kind not in _SHOW:
+            return
+        if not t0:
+            t0.append(ev.t_ns)
+        detail = {k: v for k, v in ev.data.items() if k not in ("speech_start_ns", "speech_end_ns")}
+        v = f"v{ev.intent_version}" if ev.intent_version is not None else "  "
+        print(f"{(ev.t_ns - t0[0]) / 1e9:7.3f}s {v:>3} {ev.kind.value:<26} {json.dumps(detail)}")
+
+    return show
+
+
+def _config(args: argparse.Namespace, **extra: Any) -> RuntimeConfig:
+    return RuntimeConfig(
+        surface=args.surface,
+        model=args.model,
+        mode=OperatingMode(args.mode),
+        audit_path=Path(args.audit) if args.audit else None,
+        **extra,
+    )
+
+
+def _otel_console(rt: Runtime) -> Any:
+    """Print OpenTelemetry spans to stdout (extra ``otel``)."""
+    try:
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
+    except ImportError as exc:
+        raise SystemExit("--otel-console needs the 'otel' extra: uv sync --extra otel") from exc
+    from livedesk.observability.otel import OtelBridge
+
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
+    return OtelBridge(rt.bus, provider.get_tracer("livedesk"), rt.clock)
+
+
+async def _demo(args: argparse.Namespace) -> int:
+    sc = SCENARIOS[args.scenario]
+    tts = RecordingTTS()  # no TTS engine is integrated (D-025): record the prompts
+    rt = Runtime(
+        _config(
+            args, voice=sc["voice"], approval_timeout_s=args.approval_timeout,
+            install_signal_handlers=True, tts=tts,
+        )
+    )  # fmt: skip
+    await rt.build()
+    t0: list[int] = []
+    rt.bus.add_listener(_printer(t0))
+    if args.approve != "ask":
+
+        def auto(ev: Event) -> None:
+            if ev.kind is EventKind.APPROVAL_REQUESTED and ev.action_id:
+                loop = asyncio.get_running_loop()
+                aid = ev.action_id
+                loop.call_later(0.5, rt.approve, aid, args.approve == "approve")
+
+        rt.bus.add_listener(auto)
+    rt.stop_when(task_done(rt))
+    bridge = _otel_console(rt) if args.otel_console else None
+    print(f"# scenario {args.scenario}: {sc['help']}")
+    print(f"# surface={args.surface} model={args.model} mode={args.mode}; audio is SYNTHETIC")
+    outcome = await rt.run(max_duration_s=args.max_seconds)
+    if bridge is not None:
+        bridge.close()
+    print(json.dumps(summarize(rt), indent=2))
+    for line in tts.spoken:
+        print(f"# would speak (RecordingTTS, no audio output): {line}")
+    print(f"# stop: {outcome.stop_reason}; ok={outcome.ok}")
+    return 0 if outcome.ok else 1
+
+
+async def _ui(args: argparse.Namespace) -> int:
+    from livedesk.ui.server import UIServer
+
+    rt = Runtime(_config(args, instruction=args.instruction, install_signal_handlers=True))
+    ui = UIServer(rt, port=args.port)
+    rt.add_loop(ui)
+    await rt.build()
+    task = asyncio.create_task(rt.run())
+    await ui.bound.wait()
+    print(f"LiveDesk UI: {ui.url}  (the URL carries the session token; Ctrl+C to stop)", flush=True)
+    outcome = await task
+    print(f"stopped: {outcome.stop_reason}")
+    return 0 if outcome.ok else 1
+
+
+def _verify(args: argparse.Namespace) -> int:
+    from livedesk.safety.audit import verify
+
+    res = verify(Path(args.path))
+    print("OK" if res.ok else f"CORRUPT at line {res.first_bad_line}")
+    return 0 if res.ok else 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="livedesk", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def common(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--surface", choices=["synthetic", "browser"], default="synthetic")
+        sp.add_argument("--model", choices=["mock", "anthropic"], default="mock")
+        sp.add_argument("--mode", choices=[m.value for m in OperatingMode],
+                        default=OperatingMode.CONTROLLED_AUTONOMOUS.value)  # fmt: skip
+        sp.add_argument("--audit", help="append the hash-chained audit log to this file")
+        sp.add_argument("--log-level", default="WARNING")
+
+    d = sub.add_parser("demo", help="run a scripted voice scenario end to end")
+    d.add_argument("--scenario", choices=sorted(SCENARIOS), default="interrupt")
+    d.add_argument("--approve", choices=["approve", "deny", "ask"], default="deny",
+                   help="auto-answer approval requests (ask = wait for the timeout)")  # fmt: skip
+    d.add_argument("--approval-timeout", type=float, default=10.0)
+    d.add_argument("--max-seconds", type=float, default=30.0)
+    d.add_argument("--otel-console", action="store_true",
+                   help="print OpenTelemetry spans (extra 'otel')")  # fmt: skip
+    common(d)
+
+    u = sub.add_parser("ui", help="interactive session with the local web UI")
+    u.add_argument("--port", type=int, default=8770)
+    u.add_argument("--instruction", help="initial typed instruction")
+    common(u)
+
+    b = sub.add_parser("bench", help="run the sequential-vs-concurrent benchmark")
+    b.add_argument("--trials", type=int, default=30)
+    b.add_argument("--surface", choices=["synthetic", "browser"], default="synthetic")
+    b.add_argument("--out", default="benchmarks/results")
+    b.add_argument("--scenario", action="append", help="repeatable; default: all")
+    b.add_argument("--warmup", type=int, default=2)
+    b.add_argument("--log-level", default="ERROR")
+
+    v = sub.add_parser("verify-audit", help="verify an audit log's hash chain")
+    v.add_argument("path")
+
+    args = p.parse_args(argv)
+    if args.cmd == "verify-audit":
+        return _verify(args)
+    configure_logging(args.log_level, sys.stderr)
+    if args.cmd == "demo":
+        return asyncio.run(_demo(args))
+    if args.cmd == "ui":
+        return asyncio.run(_ui(args))
+    if args.cmd == "bench":
+        from livedesk.evaluation.bench import main as bench_main
+
+        return asyncio.run(
+            bench_main(
+                trials=args.trials, surface=args.surface, out=args.out,
+                scenarios=args.scenario, warmup=args.warmup,
+            )
+        )  # fmt: skip
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

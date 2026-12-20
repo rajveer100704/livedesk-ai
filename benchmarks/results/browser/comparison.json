@@ -1,0 +1,959 @@
+{
+  "meta": {
+    "generated_utc": "2026-12-19 15:36:57 UTC",
+    "surface": "browser",
+    "surface_note": "Real headless Chromium (Playwright): real screenshots, DOM hit-tests and input events on the local sandbox pages.",
+    "trials": 30,
+    "warmup": 2,
+    "order_seed": 20261219,
+    "model": "mock (DeterministicMockModel + RuleBasedPlanner)",
+    "model_profile": {
+      "ttft_s": 0.35,
+      "per_action_s": 0.12,
+      "jitter_s": 0.05
+    },
+    "audio": "synthetic waveforms \u2192 EnergyVAD \u2192 ScriptedSTT (final latency 150 ms)",
+    "host": {
+      "cpu": "AMD Ryzen 5 7530U with Radeon Graphics",
+      "cpus": 4,
+      "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+      "python": "3.12.3"
+    },
+    "wall_time_s": 1605.3174095900013,
+    "scenario_descriptions": {
+      "single_click": "Spoken 'open my calendar'. One simple, reversible click, then done.",
+      "multi_step_search": "Spoken search request: click the box, type the query, press Enter, verify.",
+      "interruption": "Search request, then 'actually open my calendar' spoken while the first plan is executing.",
+      "stale_modal": "Search request; a cookie modal covers the search box while the model is planning, so the planned first click is stale."
+    }
+  },
+  "definitions": {
+    "speech_end_to_first_action_ms": "start: speech.ended.data.speech_end_ns of the utterance that produced the task's intent version (the end of the last voiced 20 ms audio chunk, as the VAD reports it; it does not include the VAD's end-of-speech hangover). end: t_ns of the first action.executed of that version whose action is actuating (not wait/done), published after the surface reports the action complete",
+    "frame_to_first_action_ms": "start: source_captured_at_ns of that first executed action (when its screenshot finished capturing). end: as above",
+    "task_completion_ms": "start: speech_end_ns of the last utterance. end: t_ns of task.completed for the final intent version",
+    "ttft_ms": "first inference request of the final version: inference.first_token.ttft_ms",
+    "model_completion_ms": "first inference request of the final version: inference.started.t_ns \u2192 inference.completed.t_ns (same request_id)",
+    "validation_ms": "every actuating action: the action.validation stage (validation start \u2192 verdict)",
+    "execution_ms": "every actuating action: the action.execution stage (dispatch \u2192 done)",
+    "interruption_recovery_ms": "interruption scenario only: speech_end_ns of the correcting utterance \u2192 the first actuating action.executed of the new version",
+    "obsolete_actions_after_correction": "interruption scenario only: actuating actions of an older version executed after speech.started.data.speech_start_ns of the correcting utterance",
+    "frames": "received: frames captured (observe.frames.received); consumed: distinct frames sent to the model (inference.started.frame_id); dropped: received \u2212 consumed (superseded by a newer frame before any request used them)",
+    "incorrect_actions": "executed clicks whose element actually hit (surface record, synthetic surface only) differs from the element the plan targeted (topmost element at the point in the source screenshot), plus obsolete actions after a correction"
+  },
+  "scenarios": {
+    "single_click": {
+      "sequential": {
+        "trials": 30,
+        "success_rate": 1.0,
+        "failures": [],
+        "speech_end_to_first_action_ms": {
+          "n": 30,
+          "p50": 996.36,
+          "p90": 1040.4,
+          "p95": 1060.27,
+          "mean": 1000.52,
+          "min": 952.3,
+          "max": 1083.47
+        },
+        "frame_to_first_action_ms": {
+          "n": 30,
+          "p50": 366.67,
+          "p90": 398.52,
+          "p95": 402.86,
+          "mean": 363.01,
+          "min": 321.11,
+          "max": 409.63
+        },
+        "task_completion_ms": {
+          "n": 30,
+          "p50": 1534.44,
+          "p90": 1622.14,
+          "p95": 1643.71,
+          "mean": 1550.71,
+          "min": 1456.16,
+          "max": 1711.51
+        },
+        "interruption_recovery_ms": {
+          "n": 0,
+          "p50": null,
+          "p90": null,
+          "p95": null,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "ttft_ms": {
+          "n": 30,
+          "p50": 347.06,
+          "p90": 380.5,
+          "p95": 385.97,
+          "mean": 344.64,
+          "min": 303.61,
+          "max": 392.39
+        },
+        "model_completion_ms": {
+          "n": 30,
+          "p50": 347.23,
+          "p90": 380.66,
+          "p95": 386.13,
+          "mean": 344.84,
+          "min": 303.78,
+          "max": 392.58
+        },
+        "validation_ms": {
+          "n": 30,
+          "p50": 5.79,
+          "p90": 6.37,
+          "p95": 7.07,
+          "mean": 5.97,
+          "min": 5.08,
+          "max": 11.02
+        },
+        "execution_ms": {
+          "n": 30,
+          "p50": 6.01,
+          "p90": 9.91,
+          "p95": 14.41,
+          "mean": 7.17,
+          "min": 4.98,
+          "max": 14.43
+        },
+        "actions_executed_per_task": 1.0,
+        "incorrect_action_rate": null,
+        "incorrect_actions_total": null,
+        "stale_rejection_rate": 0.0,
+        "stale_rejections_total": 0,
+        "proposals_per_task": 2.0,
+        "model_requests_per_task": 2.0,
+        "inference_cancelled_total": 0,
+        "tokens_per_task": {
+          "input": 2400.0,
+          "output": 40.0
+        },
+        "est_cost_usd_per_task": 0.0104,
+        "frames_per_task": {
+          "received": 2.0,
+          "consumed": 2.0,
+          "dropped": 0.0
+        }
+      },
+      "concurrent": {
+        "trials": 30,
+        "success_rate": 1.0,
+        "failures": [],
+        "speech_end_to_first_action_ms": {
+          "n": 30,
+          "p50": 921.69,
+          "p90": 952.31,
+          "p95": 959.56,
+          "mean": 921.85,
+          "min": 883.71,
+          "max": 965.41
+        },
+        "frame_to_first_action_ms": {
+          "n": 30,
+          "p50": 581.44,
+          "p90": 627.88,
+          "p95": 653.78,
+          "mean": 585.1,
+          "min": 461.29,
+          "max": 653.9
+        },
+        "task_completion_ms": {
+          "n": 30,
+          "p50": 1626.3,
+          "p90": 1696.37,
+          "p95": 3488.01,
+          "mean": 1820.18,
+          "min": 1563.47,
+          "max": 3535.39
+        },
+        "interruption_recovery_ms": {
+          "n": 0,
+          "p50": null,
+          "p90": null,
+          "p95": null,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "ttft_ms": {
+          "n": 30,
+          "p50": 347.36,
+          "p90": 381.18,
+          "p95": 386.51,
+          "mean": 344.51,
+          "min": 302.86,
+          "max": 392.14
+        },
+        "model_completion_ms": {
+          "n": 30,
+          "p50": 348.42,
+          "p90": 382.6,
+          "p95": 387.71,
+          "mean": 345.73,
+          "min": 303.99,
+          "max": 393.31
+        },
+        "validation_ms": {
+          "n": 30,
+          "p50": 6.03,
+          "p90": 27.12,
+          "p95": 34.33,
+          "mean": 11.24,
+          "min": 4.79,
+          "max": 64.03
+        },
+        "execution_ms": {
+          "n": 30,
+          "p50": 6.71,
+          "p90": 9.56,
+          "p95": 10.63,
+          "mean": 7.36,
+          "min": 5.33,
+          "max": 10.75
+        },
+        "actions_executed_per_task": 1.0,
+        "incorrect_action_rate": null,
+        "incorrect_actions_total": null,
+        "stale_rejection_rate": 0.0,
+        "stale_rejections_total": 0,
+        "proposals_per_task": 2.0,
+        "model_requests_per_task": 2.0,
+        "inference_cancelled_total": 0,
+        "tokens_per_task": {
+          "input": 2400.0,
+          "output": 40.0
+        },
+        "est_cost_usd_per_task": 0.0104,
+        "frames_per_task": {
+          "received": 15.5,
+          "consumed": 2.0,
+          "dropped": 13.5
+        }
+      },
+      "paired": {
+        "speech_end_to_first_action_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": 73.91,
+            "p90": 106.34,
+            "p95": 117.85,
+            "mean": 78.67,
+            "min": 29.69,
+            "max": 172.87
+          },
+          "concurrent_faster_in": 30
+        },
+        "task_completion_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": -92.1,
+            "p90": -41.48,
+            "p95": -37.35,
+            "mean": -269.47,
+            "min": -2031.85,
+            "max": -29.74
+          },
+          "concurrent_faster_in": 0
+        },
+        "interruption_recovery_ms": null
+      }
+    },
+    "multi_step_search": {
+      "sequential": {
+        "trials": 30,
+        "success_rate": 1.0,
+        "failures": [],
+        "speech_end_to_first_action_ms": {
+          "n": 30,
+          "p50": 1241.12,
+          "p90": 1291.39,
+          "p95": 1337.96,
+          "mean": 1237.2,
+          "min": 1150.54,
+          "max": 1412.89
+        },
+        "frame_to_first_action_ms": {
+          "n": 30,
+          "p50": 604.65,
+          "p90": 652.03,
+          "p95": 685.33,
+          "mean": 598.44,
+          "min": 518.69,
+          "max": 698.75
+        },
+        "task_completion_ms": {
+          "n": 30,
+          "p50": 1931.92,
+          "p90": 3752.17,
+          "p95": 3822.72,
+          "mean": 2387.17,
+          "min": 1754.31,
+          "max": 3991.4
+        },
+        "interruption_recovery_ms": {
+          "n": 0,
+          "p50": null,
+          "p90": null,
+          "p95": null,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "ttft_ms": {
+          "n": 30,
+          "p50": 347.72,
+          "p90": 380.7,
+          "p95": 386.46,
+          "mean": 344.57,
+          "min": 303.97,
+          "max": 392.81
+        },
+        "model_completion_ms": {
+          "n": 30,
+          "p50": 587.42,
+          "p90": 635.88,
+          "p95": 667.71,
+          "mean": 581.68,
+          "min": 502.82,
+          "max": 681.18
+        },
+        "validation_ms": {
+          "n": 90,
+          "p50": 4.23,
+          "p90": 5.9,
+          "p95": 6.07,
+          "mean": 4.52,
+          "min": 3.12,
+          "max": 6.22
+        },
+        "execution_ms": {
+          "n": 90,
+          "p50": 6.95,
+          "p90": 73.66,
+          "p95": 76.3,
+          "mean": 28.35,
+          "min": 3.73,
+          "max": 84.79
+        },
+        "actions_executed_per_task": 3.0,
+        "incorrect_action_rate": null,
+        "incorrect_actions_total": null,
+        "stale_rejection_rate": 0.0,
+        "stale_rejections_total": 0,
+        "proposals_per_task": 4.0,
+        "model_requests_per_task": 2.0,
+        "inference_cancelled_total": 0,
+        "tokens_per_task": {
+          "input": 2400.0,
+          "output": 80.0
+        },
+        "est_cost_usd_per_task": 0.0112,
+        "frames_per_task": {
+          "received": 2.0,
+          "consumed": 2.0,
+          "dropped": 0.0
+        }
+      },
+      "concurrent": {
+        "trials": 30,
+        "success_rate": 1.0,
+        "failures": [],
+        "speech_end_to_first_action_ms": {
+          "n": 30,
+          "p50": 927.65,
+          "p90": 957.54,
+          "p95": 969.55,
+          "mean": 924.84,
+          "min": 879.25,
+          "max": 970.09
+        },
+        "frame_to_first_action_ms": {
+          "n": 30,
+          "p50": 467.3,
+          "p90": 520.79,
+          "p95": 522.33,
+          "mean": 481.83,
+          "min": 401.89,
+          "max": 822.59
+        },
+        "task_completion_ms": {
+          "n": 30,
+          "p50": 1817.65,
+          "p90": 1956.33,
+          "p95": 2193.79,
+          "mean": 1885.96,
+          "min": 1500.59,
+          "max": 3766.02
+        },
+        "interruption_recovery_ms": {
+          "n": 0,
+          "p50": null,
+          "p90": null,
+          "p95": null,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "ttft_ms": {
+          "n": 30,
+          "p50": 347.47,
+          "p90": 381.1,
+          "p95": 386.5,
+          "mean": 344.66,
+          "min": 303.58,
+          "max": 391.46
+        },
+        "model_completion_ms": {
+          "n": 30,
+          "p50": 588.09,
+          "p90": 639.51,
+          "p95": 670.09,
+          "mean": 584.78,
+          "min": 503.92,
+          "max": 682.06
+        },
+        "validation_ms": {
+          "n": 90,
+          "p50": 5.02,
+          "p90": 8.91,
+          "p95": 11.98,
+          "mean": 5.77,
+          "min": 2.98,
+          "max": 16.26
+        },
+        "execution_ms": {
+          "n": 90,
+          "p50": 16.78,
+          "p90": 81.81,
+          "p95": 84.97,
+          "mean": 34.51,
+          "min": 3.84,
+          "max": 89.0
+        },
+        "actions_executed_per_task": 3.0,
+        "incorrect_action_rate": null,
+        "incorrect_actions_total": null,
+        "stale_rejection_rate": 0.0,
+        "stale_rejections_total": 0,
+        "proposals_per_task": 4.0,
+        "model_requests_per_task": 2.0,
+        "inference_cancelled_total": 0,
+        "tokens_per_task": {
+          "input": 2400.0,
+          "output": 80.0
+        },
+        "est_cost_usd_per_task": 0.0112,
+        "frames_per_task": {
+          "received": 19.0,
+          "consumed": 2.0,
+          "dropped": 17.0
+        }
+      },
+      "paired": {
+        "speech_end_to_first_action_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": 304.22,
+            "p90": 367.87,
+            "p95": 374.79,
+            "mean": 312.36,
+            "min": 234.37,
+            "max": 494.87
+          },
+          "concurrent_faster_in": 30
+        },
+        "task_completion_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": 58.33,
+            "p90": 1970.4,
+            "p95": 2035.07,
+            "mean": 501.21,
+            "min": -1869.84,
+            "max": 2167.62
+          },
+          "concurrent_faster_in": 27
+        },
+        "interruption_recovery_ms": null
+      }
+    },
+    "interruption": {
+      "sequential": {
+        "trials": 30,
+        "success_rate": 1.0,
+        "failures": [],
+        "speech_end_to_first_action_ms": {
+          "n": 30,
+          "p50": 1255.83,
+          "p90": 1339.05,
+          "p95": 1414.9,
+          "mean": 1271.18,
+          "min": 1149.45,
+          "max": 1908.84
+        },
+        "frame_to_first_action_ms": {
+          "n": 30,
+          "p50": 611.51,
+          "p90": 659.41,
+          "p95": 684.24,
+          "mean": 601.97,
+          "min": 518.11,
+          "max": 696.99
+        },
+        "task_completion_ms": {
+          "n": 30,
+          "p50": 2015.67,
+          "p90": 2382.81,
+          "p95": 2438.15,
+          "mean": 2087.4,
+          "min": 1887.09,
+          "max": 2452.53
+        },
+        "interruption_recovery_ms": {
+          "n": 30,
+          "p50": 1021.29,
+          "p90": 1357.07,
+          "p95": 1416.48,
+          "mean": 1081.22,
+          "min": 947.75,
+          "max": 1480.11
+        },
+        "ttft_ms": {
+          "n": 30,
+          "p50": 356.79,
+          "p90": 393.0,
+          "p95": 398.45,
+          "mean": 358.42,
+          "min": 300.81,
+          "max": 399.13
+        },
+        "model_completion_ms": {
+          "n": 30,
+          "p50": 356.98,
+          "p90": 393.18,
+          "p95": 398.62,
+          "mean": 358.64,
+          "min": 301.0,
+          "max": 399.29
+        },
+        "validation_ms": {
+          "n": 150,
+          "p50": 5.06,
+          "p90": 6.58,
+          "p95": 7.42,
+          "mean": 4.33,
+          "min": 0.03,
+          "max": 16.1
+        },
+        "execution_ms": {
+          "n": 150,
+          "p50": 8.91,
+          "p90": 73.9,
+          "p95": 76.91,
+          "mean": 29.07,
+          "min": 3.65,
+          "max": 257.79
+        },
+        "actions_executed_per_task": 5.0,
+        "incorrect_action_rate": null,
+        "incorrect_actions_total": null,
+        "stale_rejection_rate": 0.0,
+        "stale_rejections_total": 0,
+        "proposals_per_task": 6.833,
+        "model_requests_per_task": 4.833,
+        "inference_cancelled_total": 0,
+        "tokens_per_task": {
+          "input": 5800.0,
+          "output": 136.7
+        },
+        "est_cost_usd_per_task": 0.02593,
+        "frames_per_task": {
+          "received": 4.8,
+          "consumed": 4.8,
+          "dropped": 0.0
+        },
+        "obsolete_actions_after_correction": {
+          "n": 30,
+          "p50": 3.0,
+          "p90": 3.0,
+          "p95": 3.0,
+          "mean": 3.0,
+          "min": 3.0,
+          "max": 3.0
+        }
+      },
+      "concurrent": {
+        "trials": 30,
+        "success_rate": 1.0,
+        "failures": [],
+        "speech_end_to_first_action_ms": {
+          "n": 30,
+          "p50": 922.99,
+          "p90": 976.42,
+          "p95": 980.03,
+          "mean": 926.65,
+          "min": 877.4,
+          "max": 998.1
+        },
+        "frame_to_first_action_ms": {
+          "n": 30,
+          "p50": 459.13,
+          "p90": 674.29,
+          "p95": 800.26,
+          "mean": 506.73,
+          "min": 397.46,
+          "max": 985.28
+        },
+        "task_completion_ms": {
+          "n": 30,
+          "p50": 1653.22,
+          "p90": 1687.1,
+          "p95": 1709.45,
+          "mean": 1702.41,
+          "min": 1545.04,
+          "max": 3480.06
+        },
+        "interruption_recovery_ms": {
+          "n": 30,
+          "p50": 921.39,
+          "p90": 959.78,
+          "p95": 964.64,
+          "mean": 925.88,
+          "min": 875.28,
+          "max": 968.0
+        },
+        "ttft_ms": {
+          "n": 30,
+          "p50": 345.85,
+          "p90": 388.81,
+          "p95": 390.58,
+          "mean": 352.22,
+          "min": 303.76,
+          "max": 394.5
+        },
+        "model_completion_ms": {
+          "n": 30,
+          "p50": 347.48,
+          "p90": 389.87,
+          "p95": 391.76,
+          "mean": 353.58,
+          "min": 305.2,
+          "max": 395.66
+        },
+        "validation_ms": {
+          "n": 81,
+          "p50": 5.83,
+          "p90": 10.5,
+          "p95": 12.84,
+          "mean": 6.8,
+          "min": 3.79,
+          "max": 29.33
+        },
+        "execution_ms": {
+          "n": 81,
+          "p50": 12.59,
+          "p90": 86.85,
+          "p95": 99.93,
+          "mean": 33.14,
+          "min": 4.6,
+          "max": 222.38
+        },
+        "actions_executed_per_task": 2.7,
+        "incorrect_action_rate": null,
+        "incorrect_actions_total": null,
+        "stale_rejection_rate": 0.2,
+        "stale_rejections_total": 30,
+        "proposals_per_task": 5.0,
+        "model_requests_per_task": 3.0,
+        "inference_cancelled_total": 0,
+        "tokens_per_task": {
+          "input": 3600.0,
+          "output": 100.0
+        },
+        "est_cost_usd_per_task": 0.0164,
+        "frames_per_task": {
+          "received": 28.4,
+          "consumed": 3.0,
+          "dropped": 25.4
+        },
+        "obsolete_actions_after_correction": {
+          "n": 30,
+          "p50": 1.0,
+          "p90": 1.0,
+          "p95": 1.0,
+          "mean": 0.7,
+          "min": 0.0,
+          "max": 1.0
+        }
+      },
+      "paired": {
+        "speech_end_to_first_action_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": 307.24,
+            "p90": 392.17,
+            "p95": 525.48,
+            "mean": 344.53,
+            "min": 227.0,
+            "max": 1031.44
+          },
+          "concurrent_faster_in": 30
+        },
+        "task_completion_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": 389.29,
+            "p90": 751.88,
+            "p95": 771.93,
+            "mean": 384.99,
+            "min": -1567.93,
+            "max": 783.39
+          },
+          "concurrent_faster_in": 29
+        },
+        "interruption_recovery_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": 102.51,
+            "p90": 454.36,
+            "p95": 495.09,
+            "mean": 155.34,
+            "min": 1.98,
+            "max": 523.07
+          },
+          "concurrent_faster_in": 30
+        }
+      }
+    },
+    "stale_modal": {
+      "sequential": {
+        "trials": 30,
+        "success_rate": 1.0,
+        "failures": [],
+        "speech_end_to_first_action_ms": {
+          "n": 30,
+          "p50": 1204.29,
+          "p90": 1303.29,
+          "p95": 1317.54,
+          "mean": 1224.94,
+          "min": 1059.29,
+          "max": 1332.48
+        },
+        "frame_to_first_action_ms": {
+          "n": 30,
+          "p50": 577.17,
+          "p90": 655.34,
+          "p95": 684.37,
+          "mean": 572.89,
+          "min": 326.73,
+          "max": 696.85
+        },
+        "task_completion_ms": {
+          "n": 30,
+          "p50": 3201.99,
+          "p90": 5035.32,
+          "p95": 5069.01,
+          "mean": 3805.38,
+          "min": 2553.75,
+          "max": 5221.18
+        },
+        "interruption_recovery_ms": {
+          "n": 0,
+          "p50": null,
+          "p90": null,
+          "p95": null,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "ttft_ms": {
+          "n": 30,
+          "p50": 347.74,
+          "p90": 380.95,
+          "p95": 386.88,
+          "mean": 344.51,
+          "min": 302.96,
+          "max": 392.64
+        },
+        "model_completion_ms": {
+          "n": 30,
+          "p50": 560.9,
+          "p90": 638.3,
+          "p95": 669.38,
+          "mean": 556.44,
+          "min": 311.09,
+          "max": 681.29
+        },
+        "validation_ms": {
+          "n": 201,
+          "p50": 4.62,
+          "p90": 6.0,
+          "p95": 6.3,
+          "mean": 4.56,
+          "min": 2.7,
+          "max": 8.62
+        },
+        "execution_ms": {
+          "n": 201,
+          "p50": 5.24,
+          "p90": 72.18,
+          "p95": 76.24,
+          "mean": 23.57,
+          "min": 3.42,
+          "max": 115.13
+        },
+        "actions_executed_per_task": 6.7,
+        "incorrect_action_rate": null,
+        "incorrect_actions_total": null,
+        "stale_rejection_rate": 0.0,
+        "stale_rejections_total": 0,
+        "proposals_per_task": 7.7,
+        "model_requests_per_task": 3.9,
+        "inference_cancelled_total": 0,
+        "tokens_per_task": {
+          "input": 4680.0,
+          "output": 154.0
+        },
+        "est_cost_usd_per_task": 0.0218,
+        "frames_per_task": {
+          "received": 3.9,
+          "consumed": 3.9,
+          "dropped": 0.0
+        }
+      },
+      "concurrent": {
+        "trials": 30,
+        "success_rate": 1.0,
+        "failures": [],
+        "speech_end_to_first_action_ms": {
+          "n": 30,
+          "p50": 1154.11,
+          "p90": 1214.57,
+          "p95": 1239.98,
+          "mean": 1153.73,
+          "min": 1073.28,
+          "max": 1250.65
+        },
+        "frame_to_first_action_ms": {
+          "n": 30,
+          "p50": 675.78,
+          "p90": 742.63,
+          "p95": 804.9,
+          "mean": 690.16,
+          "min": 578.65,
+          "max": 982.54
+        },
+        "task_completion_ms": {
+          "n": 30,
+          "p50": 2994.95,
+          "p90": 3221.35,
+          "p95": 3316.5,
+          "mean": 3022.59,
+          "min": 2836.88,
+          "max": 3349.4
+        },
+        "interruption_recovery_ms": {
+          "n": 0,
+          "p50": null,
+          "p90": null,
+          "p95": null,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "ttft_ms": {
+          "n": 30,
+          "p50": 347.41,
+          "p90": 380.53,
+          "p95": 387.08,
+          "mean": 344.8,
+          "min": 304.31,
+          "max": 391.79
+        },
+        "model_completion_ms": {
+          "n": 30,
+          "p50": 588.85,
+          "p90": 642.69,
+          "p95": 671.58,
+          "mean": 585.38,
+          "min": 504.33,
+          "max": 683.26
+        },
+        "validation_ms": {
+          "n": 150,
+          "p50": 4.59,
+          "p90": 6.57,
+          "p95": 7.1,
+          "mean": 4.91,
+          "min": 2.5,
+          "max": 13.49
+        },
+        "execution_ms": {
+          "n": 150,
+          "p50": 6.71,
+          "p90": 85.11,
+          "p95": 88.26,
+          "mean": 22.65,
+          "min": 3.57,
+          "max": 116.24
+        },
+        "actions_executed_per_task": 5.0,
+        "incorrect_action_rate": null,
+        "incorrect_actions_total": null,
+        "stale_rejection_rate": 0.125,
+        "stale_rejections_total": 30,
+        "proposals_per_task": 8.0,
+        "model_requests_per_task": 4.0,
+        "inference_cancelled_total": 0,
+        "tokens_per_task": {
+          "input": 4800.0,
+          "output": 160.0
+        },
+        "est_cost_usd_per_task": 0.0224,
+        "frames_per_task": {
+          "received": 30.3,
+          "consumed": 4.0,
+          "dropped": 26.3
+        }
+      },
+      "paired": {
+        "speech_end_to_first_action_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": 80.99,
+            "p90": 101.8,
+            "p95": 111.93,
+            "mean": 71.21,
+            "min": -94.81,
+            "max": 112.9
+          },
+          "concurrent_faster_in": 27
+        },
+        "task_completion_ms": {
+          "pairs": 30,
+          "baseline_minus_concurrent_ms": {
+            "n": 30,
+            "p50": 222.4,
+            "p90": 1972.56,
+            "p95": 2004.81,
+            "mean": 782.79,
+            "min": -703.29,
+            "max": 2188.36
+          },
+          "concurrent_faster_in": 26
+        },
+        "interruption_recovery_ms": null
+      }
+    }
+  }
+}

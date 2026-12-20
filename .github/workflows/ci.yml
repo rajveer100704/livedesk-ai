@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.10.9"
+
+jobs:
+  checks:
+    name: Lint, types, core tests, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install (locked, all extras)
+        run: uv sync --locked --all-extras
+      - name: Ruff lint
+        run: uv run ruff check .
+      - name: Ruff format check
+        run: uv run ruff format --check .
+      - name: Mypy (strict)
+        run: uv run mypy
+      - name: Default test suite (unit + integration)
+        run: uv run pytest
+      - name: ShellCheck
+        run: shellcheck scripts/setup_browser.sh
+      - name: Build sdist and wheel
+        run: uv build
+
+  full:
+    name: Stress + real-Chromium tests, demos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install (locked, all extras)
+        run: uv sync --locked --all-extras
+      - name: Install headless Chromium and its system libraries
+        run: uv run playwright install --with-deps chromium
+      - name: All tests (default + stress + browser)
+        run: make test-all
+      - name: Demo smoke tests (mock model, synthetic audio)
+        run: |
+          uv run livedesk demo --scenario interrupt
+          uv run livedesk demo --scenario danger
+          uv run livedesk demo --scenario search --surface browser
+
+  minimal:
+    name: Core install only (optional extras absent)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - name: Install (locked, no extras)
+        run: uv sync --locked
+      - name: Default suite; extra-dependent modules must skip with a reason
+        run: uv run pytest

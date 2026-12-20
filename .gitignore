@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+
+# Privacy — raw screen/audio captures must never be committed (spec §7, §8)
+captures/
+recordings/
+*.wav
+*.flac
+*.mp3
+debug_frames/
+
+# Generated benchmark artefacts are committed deliberately per run, not by default
+benchmarks/results/*/raw/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Project-local runtime libraries for Chromium (scripts/setup_browser.sh); not source.
+.local-libs/
+# Local runtime output (audit logs, benchmark scratch)
+.livedesk/

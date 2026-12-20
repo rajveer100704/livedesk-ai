@@ -1,0 +1,77 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>LiveDesk AI</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#ddd}
+ header{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#1d1d1d}
+ h1{font-size:18px;margin:0 16px 0 0}
+ button{font-size:14px;padding:6px 12px;cursor:pointer}
+ #estop{background:#c00;color:#fff;font-weight:bold;font-size:16px;padding:8px 18px;border:0}
+ main{display:grid;grid-template-columns:2fr 1fr;gap:12px;padding:12px}
+ .card{background:#1b1b1b;border:1px solid #333;padding:10px;border-radius:6px}
+ img{width:100%;background:#222}
+ #log{height:340px;overflow:auto;font:12px monospace;white-space:pre}
+ .kv{font:13px monospace;white-space:pre-wrap}
+ input[type=text]{width:70%;font-size:15px;padding:6px}
+ .appr{border:1px solid #c80;padding:6px;margin:6px 0}
+ .bad{color:#f66}.ok{color:#6f6}
+</style></head>
+<body>
+<header>
+ <h1>LiveDesk AI</h1>
+ <button id="estop" onclick="post('estop')">EMERGENCY STOP</button>
+ <button onclick="post('reset')">Reset e-stop</button>
+ <label>Mode <select id="mode" onchange="post('mode',{mode:this.value})">
+  <option value="observe_only">observe only</option>
+  <option value="approval">approval</option>
+  <option value="controlled_autonomous">controlled autonomous</option></select></label>
+ <span id="status"></span>
+</header>
+<main>
+ <div class="card">
+  <form onsubmit="post('instruct',{text:document.getElementById('instr').value});return false">
+   <input id="instr" type="text" placeholder="Type an instruction (e.g. search for machine learning courses)">
+   <button>Send</button></form>
+  <p><img id="frame" alt="latest frame"></p>
+ </div>
+ <div class="card">
+  <h3>Approvals</h3><div id="approvals">none</div>
+  <h3>State</h3><div id="state" class="kv"></div>
+ </div>
+ <div class="card" style="grid-column:1/3"><h3>Events</h3><div id="log"></div></div>
+</main>
+<script>
+// The token comes from this page's own URL (livedesk ui prints it); it is not embedded.
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+async function post(path, body){
+  const r = await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',
+    'X-LiveDesk-Token':TOKEN},body:JSON.stringify(body||{})});
+  if(!r.ok) alert(path+': '+r.status+' '+await r.text());
+}
+function render(s){
+  const a = s.approvals||[];
+  document.getElementById('approvals').innerHTML = a.length ? a.map(x =>
+    `<div class="appr">${x.action} <i>(v${x.intent_version})</i><br>
+     <button onclick="post('approve',{action_id:'${x.action_id}',approved:true})">Approve</button>
+     <button onclick="post('approve',{action_id:'${x.action_id}',approved:false})">Deny</button></div>`
+  ).join('') : 'none';
+  const sf = s.safety, st = document.getElementById('status');
+  st.innerHTML = sf.estop_latched ? '<b class="bad">E-STOP LATCHED</b>' : '<span class="ok">running</span>';
+  document.getElementById('mode').value = sf.mode;
+  document.getElementById('state').textContent = JSON.stringify({
+    intent:{version:s.intent.committed_version,text:s.intent.committed_text,partial:s.intent.partial_text,
+            speaking:s.intent.speech_active,superseding:s.intent.superseding},
+    screen:{frame:s.screen.last_frame_id,url:s.screen.surface_locator},
+    agent:{status:s.agent.status,requests:s.agent.requests,suppressed:s.agent.suppressed,
+           last:s.agent.last_proposal,ttft_ms:s.agent.last_ttft_ms},
+    execution:{queued:s.execution.queued,executed:s.execution.executed,rejected:s.execution.rejected,
+               last_rejection:s.execution.last_rejection}}, null, 1);
+}
+const log = document.getElementById('log');
+const es = new EventSource('/api/events?token='+TOKEN);
+es.addEventListener('state', e => render(JSON.parse(e.data)));
+es.addEventListener('event', e => {
+  const ev = JSON.parse(e.data);
+  log.textContent = `${(ev.t_ns/1e9).toFixed(3)} v${ev.intent_version??'-'} ${ev.kind} ${JSON.stringify(ev.data)}\n` + log.textContent.slice(0, 20000);
+});
+setInterval(()=>{document.getElementById('frame').src='/api/frame.jpg?token='+TOKEN+'&t='+Date.now()}, 1000);
+</script></body></html>

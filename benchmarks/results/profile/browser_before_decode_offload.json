@@ -1,0 +1,110 @@
+{
+  "surface": "browser",
+  "scenarios": [
+    "multi_step_search",
+    "stale_modal"
+  ],
+  "trials_per_scenario": 10,
+  "wall_s": 124.4,
+  "event_loop_lag_ms": {
+    "n": 11352,
+    "p50": 0.659,
+    "p95": 2.084,
+    "p99": 7.47,
+    "max": 70.419,
+    "mean": 0.928
+  },
+  "lag_over_20ms": 3,
+  "stages_ms": {
+    "observe.capture": {
+      "n": 498,
+      "p50": 61.892,
+      "p95": 88.579,
+      "p99": 107.946,
+      "max": 181.542,
+      "mean": 64.604
+    },
+    "action.validation": {
+      "n": 80,
+      "p50": 5.558,
+      "p95": 12.631,
+      "p99": 18.635,
+      "max": 29.772,
+      "mean": 6.558
+    },
+    "action.execution": {
+      "n": 80,
+      "p50": 9.126,
+      "p95": 90.806,
+      "p99": 103.713,
+      "max": 108.032,
+      "mean": 28.192
+    }
+  },
+  "frames_captured_per_trial": {
+    "n": 20,
+    "p50": 20.0,
+    "p95": 32.0,
+    "p99": 32.0,
+    "max": 32.0,
+    "mean": 24.9
+  },
+  "model_requests_per_trial": {
+    "n": 20,
+    "p50": 0.0,
+    "p95": 0.0,
+    "p99": 0.0,
+    "max": 0.0,
+    "mean": 0.0
+  },
+  "microbench": {
+    "image_size": [
+      1280,
+      720
+    ],
+    "fingerprint_ms": {
+      "n": 30,
+      "p50": 2.456,
+      "p95": 2.745,
+      "p99": 3.158,
+      "max": 3.158,
+      "mean": 2.532
+    },
+    "changed_tiles_ms": {
+      "n": 30,
+      "p50": 0.039,
+      "p95": 0.095,
+      "p99": 0.13,
+      "max": 0.13,
+      "mean": 0.052
+    },
+    "encode_jpeg_1280_ms": {
+      "n": 30,
+      "p50": 3.291,
+      "p95": 3.519,
+      "p99": 3.564,
+      "max": 3.564,
+      "mean": 3.317
+    },
+    "encoded_bytes": 36421
+  },
+  "top_tottime": [
+    "   ncalls  tottime  percall  cumtime  percall filename:lineno(function)",
+    "    55116  109.006    0.002  109.006    0.002 {method 'poll' of 'select.epoll' objects}",
+    "      498    1.581    0.003    1.581    0.003 {method 'decode' of 'ImagingDecoder' objects}",
+    "      498    1.169    0.002    1.169    0.002 {method 'copy' of 'ImagingCore' objects}",
+    "55117/55116    0.798    0.000  124.292    0.002 /usr/lib/python3.12/asyncio/base_events.py:1910(_run_once)",
+    "127418/4229    0.686    0.000    1.273    0.000 <site-packages>/playwright/_impl/protocol/validator_primitives.py:208(validator)",
+    "      498    0.634    0.001    0.634    0.001 {method 'resize' of 'ImagingCore' objects}",
+    "      498    0.467    0.001    0.467    0.001 {method 'convert' of 'ImagingCore' objects}",
+    "  1224140    0.295    0.000    0.295    0.000 {method 'get' of 'dict' objects}",
+    "77751/77750    0.284    0.000   11.334    0.000 {method 'run' of '_contextvars.Context' objects}",
+    "     3500    0.278    0.000    0.328    0.000 <repo>/src/livedesk/adapters/audio/base.py:158(_render)",
+    "    55116    0.273    0.000  111.380    0.002 /usr/lib/python3.12/selectors.py:451(select)",
+    "    62875    0.225    0.000    0.907    0.000 /usr/lib/python3.12/asyncio/tasks.py:653(sleep)",
+    "      558    0.222    0.000    0.222    0.000 {method 'encode' of 'ImagingEncoder' objects}",
+    "77751/77750    0.203    0.000   11.538    0.000 /usr/lib/python3.12/asyncio/events.py:86(_run)",
+    "     3500    0.177    0.000    0.403    0.000 <repo>/src/livedesk/adapters/audio/base.py:40(rms)"
+  ],
+  "note": "observe.capture includes the adapter grab only (C15)"
+}

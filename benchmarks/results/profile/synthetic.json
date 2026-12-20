@@ -1,0 +1,110 @@
+{
+  "surface": "synthetic",
+  "scenarios": [
+    "multi_step_search",
+    "stale_modal"
+  ],
+  "trials_per_scenario": 10,
+  "wall_s": 91.9,
+  "event_loop_lag_ms": {
+    "n": 8476,
+    "p50": 0.714,
+    "p95": 1.886,
+    "p99": 3.216,
+    "max": 9.005,
+    "mean": 0.832
+  },
+  "lag_over_20ms": 0,
+  "stages_ms": {
+    "observe.capture": {
+      "n": 749,
+      "p50": 4.796,
+      "p95": 6.405,
+      "p99": 9.077,
+      "max": 11.945,
+      "mean": 5.009
+    },
+    "action.validation": {
+      "n": 80,
+      "p50": 0.201,
+      "p95": 0.42,
+      "p99": 0.534,
+      "max": 0.656,
+      "mean": 0.24
+    },
+    "action.execution": {
+      "n": 80,
+      "p50": 0.795,
+      "p95": 1.569,
+      "p99": 1.783,
+      "max": 3.343,
+      "mean": 0.883
+    }
+  },
+  "frames_captured_per_trial": {
+    "n": 20,
+    "p50": 29.0,
+    "p95": 48.0,
+    "p99": 49.0,
+    "max": 49.0,
+    "mean": 37.45
+  },
+  "model_requests_per_trial": {
+    "n": 20,
+    "p50": 0.0,
+    "p95": 0.0,
+    "p99": 0.0,
+    "max": 0.0,
+    "mean": 0.0
+  },
+  "microbench": {
+    "image_size": [
+      1280,
+      720
+    ],
+    "fingerprint_ms": {
+      "n": 30,
+      "p50": 2.698,
+      "p95": 2.954,
+      "p99": 3.052,
+      "max": 3.052,
+      "mean": 2.711
+    },
+    "changed_tiles_ms": {
+      "n": 30,
+      "p50": 0.042,
+      "p95": 0.081,
+      "p99": 0.112,
+      "max": 0.112,
+      "mean": 0.048
+    },
+    "encode_jpeg_1280_ms": {
+      "n": 30,
+      "p50": 3.604,
+      "p95": 3.862,
+      "p99": 3.898,
+      "max": 3.898,
+      "mean": 3.605
+    },
+    "encoded_bytes": 33576
+  },
+  "top_tottime": [
+    "   ncalls  tottime  percall  cumtime  percall filename:lineno(function)",
+    "    42712   81.085    0.002   81.085    0.002 {method 'poll' of 'select.epoll' objects}",
+    "     5229    1.921    0.000    1.977    0.000 {method 'render' of 'Font' objects}",
+    "      749    0.887    0.001    0.887    0.001 {method 'resize' of 'ImagingCore' objects}",
+    "      749    0.691    0.001    0.691    0.001 {method 'convert' of 'ImagingCore' objects}",
+    "42713/42712    0.496    0.000   92.214    0.002 /usr/lib/python3.12/asyncio/base_events.py:1910(_run_once)",
+    "     5978    0.492    0.000    0.492    0.000 {built-in method PIL._imaging.fill}",
+    "     3500    0.258    0.000    0.305    0.000 <repo>/src/livedesk/adapters/audio/base.py:158(_render)",
+    "      809    0.213    0.000    0.213    0.000 {method 'encode' of 'ImagingEncoder' objects}",
+    "    42712    0.171    0.000   84.015    0.002 /usr/lib/python3.12/selectors.py:451(select)",
+    "     3500    0.153    0.000    0.355    0.000 <repo>/src/livedesk/adapters/audio/base.py:40(rms)",
+    "5058/5057    0.152    0.000    0.152    0.000 {method 'reduce' of 'numpy.ufunc' objects}",
+    "    14889    0.152    0.000    0.274    0.000 /usr/lib/python3.12/dataclasses.py:1533(replace)",
+    "53853/53852    0.150    0.000    7.057    0.000 {method 'run' of '_contextvars.Context' objects}",
+    "    38633    0.143    0.000    0.666    0.000 /usr/lib/python3.12/asyncio/tasks.py:653(sleep)",
+    "53853/53852    0.123    0.000    7.181    0.000 /usr/lib/python3.12/asyncio/events.py:86(_run)"
+  ],
+  "note": "observe.capture includes the adapter grab only (C15)"
+}

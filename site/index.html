@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveDesk AI: a concurrent, voice-driven computer-use agent</title>
+<meta name="description" content="LiveDesk AI runs observation, listening, inference and execution as four concurrent loops, and validates every action against the live screen and the user's current intent before admitting it. Sandboxed-browser prototype, Apache-2.0.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Open-source research prototype · v0.1.0 · Apache-2.0</p>
+    <h1>LiveDesk AI</h1>
+    <p class="lede">A real-time, voice-driven computer-use agent. It runs observation, listening,
+      inference and execution as <strong>four concurrent loops</strong>, and checks each action
+      against the live screen and the user's <em>current</em> intent before admitting it.</p>
+    <p class="cta">
+      <a class="btn primary" href="https://github.com/rajveer100704/livedesk-ai">View on GitHub</a>
+      <a class="btn" href="#install">Install and run</a>
+      <a class="btn" href="#status">What is validated</a>
+    </p>
+    <p class="note">LiveDesk acts only inside a sandboxed headless Chromium and a synthetic test GUI.
+      It is <strong>not</strong> a desktop-control agent, and it is not offered as a hosted service.</p>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <div class="wrap">
+    <a href="#problem">Problem</a><a href="#architecture">Architecture</a><a href="#features">Engineering</a><a href="#benchmarks">Benchmarks</a><a href="#install">Install</a><a href="#status">Validation</a><a href="#docs">Docs</a>
+  </div>
+</nav>
+
+<main>
+<section id="problem" class="wrap">
+  <h2>The problem</h2>
+  <p>A conventional computer-use agent runs one cycle at a time: take a screenshot, wait for the
+    whole model response, then act. That causes three problems:</p>
+  <div class="cards three">
+    <div class="card"><h3>Latency piles up</h3><p>Every step waits for the previous one, including the part of
+      the model's answer that isn't needed yet.</p></div>
+    <div class="card"><h3>Interruptions are ignored</h3><p>If the user says "no, actually…" mid-plan, the
+      agent finishes the obsolete plan first.</p></div>
+    <div class="card"><h3>Actions go stale</h3><p>A modal appears or the page changes between planning and
+      acting, and the click lands on the wrong thing.</p></div>
+  </div>
+</section>
+
+<section id="architecture" class="wrap">
+  <h2>Four concurrent loops</h2>
+  <p>All four loops share one asyncio event loop under a supervising coordinator. State lives in
+    single-writer cells, and CPU-heavy work is offloaded to threads.</p>
+  <pre class="diagram" aria-label="Architecture diagram">
+ screen ─► OBSERVE ──► latest-frame buffer (capacity 1) ─┐
+ audio  ─► LISTEN  ──► VAD → STT → versioned intent ─────┼─► INFER (streaming) ─► proposals
+                       (hold on speech start)            │                            │
+                                                         └───────► EXECUTE ◄─────────┘
+                validate against a fresh view → atomic admission → sandboxed action</pre>
+  <div class="cards two">
+    <div class="card"><h3><span class="tag">1</span> Observe</h3><p>Captures continuously (up to 30 FPS after
+      a change, backing off to 2 FPS when stable) into a capacity-one buffer. A 16×16 tile
+      fingerprint shows <em>where</em> the screen changed.</p></div>
+    <div class="card"><h3><span class="tag">2</span> Listen</h3><p>Audio → energy VAD → streaming STT → intent.
+      Speech start pauses dispatch at once. Partial transcripts only provisionally supersede; only
+      a final transcript commits a new intent version.</p></div>
+    <div class="card"><h3><span class="tag">3</span> Infer</h3><p>One streaming model request on the latest
+      frame. Each complete NDJSON action line becomes a proposal <em>while the model is still
+      streaming</em>. A newer intent version cancels the request.</p></div>
+    <div class="card"><h3><span class="tag">4</span> Execute</h3><p>Live risk check, then approval if
+      needed, then freshness checks against a fresh frame. Admission is atomic (no
+      <code>await</code> between the last check and dispatch), and each action runs under a
+      cancellable timeout.</p></div>
+  </div>
+</section>
+
+<section id="features" class="wrap">
+  <h2>Key engineering features</h2>
+  <div class="cards two">
+    <div class="card"><h3>Intent versioning and barge-in</h3><p>Every committed instruction gets a
+      monotonically increasing version, and every proposal carries the version it was planned for.
+      A correction commits version n+1: queued version-n actions are rejected
+      (<code>STALE_INTENT</code>), and any model request still streaming for version n is cancelled. A cough or "um"
+      only pauses the agent briefly.</p></div>
+    <div class="card"><h3>Freshness validation</h3><p>An action is admitted only if its intent is current,
+      its frame is recent, the page identity is unchanged, the target region is visually unchanged,
+      a live hit-test finds the expected element on top, and that element is enabled.</p></div>
+    <div class="card"><h3>Safety and approvals</h3><p>A closed tool set with no shell, file or code tools.
+      Risk is judged from the live target. Password and payment fields and off-allowlist URLs are
+      forbidden. Delete, send and pay controls need approval for that specific action. There is
+      a latched emergency stop and a hash-chained audit log.</p></div>
+    <div class="card"><h3>Browser sandbox</h3><p>Headless Chromium on a private origin, served from the
+      package. Every other network request is aborted and logged, downloads are disabled, and each
+      session gets a fresh context.</p></div>
+  </div>
+  <p class="caveat"><strong>Known limits of the protection.</strong> An action admitted in the ~60 ms before
+    the VAD recognises speech, or already sent to the browser, can still run after a correction
+    begins (0.5–0.7 such actions per interruption trial). The hit-test and the click are separate
+    browser round trips. A browser command already sent before an emergency stop may complete.</p>
+</section>
+
+<section id="benchmarks" class="wrap">
+  <h2>Benchmark highlights</h2>
+  <p class="caveat"><strong>Read this first:</strong> these results use a <strong>deterministic mock
+    model</strong> (350 ms simulated time to first token, 120 ms per action) and <strong>synthetic
+    audio with a scripted STT</strong>. They isolate the architecture. They are <em>not</em>
+    real-model or real-microphone latency.</p>
+  <p>30 paired trials per scenario and surface, after warm-ups, with randomised arm order. Measured
+    on 2026-12-19 on WSL2 (AMD Ryzen 5 7530U). Figures are P50 / P95 milliseconds from the end of
+    speech to the first executed action. 480 of 480 measured trials succeeded.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Scenario</th><th>Synthetic GUI<br>sequential</th><th>Synthetic GUI<br>concurrent</th><th>Real Chromium<br>sequential</th><th>Real Chromium<br>concurrent</th></tr></thead>
+    <tbody>
+      <tr><td>Single click</td><td>912 / 954</td><td>906 / 947</td><td>996 / 1060</td><td><b>922 / 960</b></td></tr>
+      <tr><td>Multi-step search</td><td>1154 / 1242</td><td><b>906 / 946</b></td><td>1241 / 1338</td><td><b>928 / 970</b></td></tr>
+      <tr><td>Interruption (first task)</td><td>1154 / 1234</td><td><b>905 / 946</b></td><td>1256 / 1415</td><td><b>923 / 980</b></td></tr>
+      <tr><td>Stale modal</td><td>1152 / 1235</td><td>1148 / 1233</td><td>1204 / 1318</td><td>1154 / 1240</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul class="facts">
+    <li><b>Multi-action plans start about 240–330 ms sooner:</b> streaming dispatch runs the first
+      action while the plan is still being generated (concurrent was faster in 30 of 30 pairs).</li>
+    <li><b>Interruptions:</b> obsolete actions after a correction fell from 3.0 to 0.5 (synthetic) and
+      0.7 (Chromium) per trial, with fewer model requests per task.</li>
+    <li><b>No gain where nothing overlaps:</b> a single click on the synthetic GUI is a tie, and the
+      stale-modal scenario is near a tie on latency. There the difference is correctness: the
+      concurrent arm rejects the stale click and replans.</li>
+    <li><b>The sub-1-second P95 target</b> is met by the concurrent arm for single, multi-step and
+      interruption on both surfaces, but <b>not</b> for the stale modal (~1150 ms P50).</li>
+  </ul>
+  <p><a href="https://github.com/rajveer100704/livedesk-ai/blob/main/benchmarks/results/browser/REPORT.md">Full Chromium report</a> ·
+    <a href="https://github.com/rajveer100704/livedesk-ai/blob/main/benchmarks/results/synthetic/REPORT.md">Full synthetic report</a> ·
+    <a href="https://github.com/rajveer100704/livedesk-ai/blob/main/docs/DECISIONS.md">Methodology (D-031)</a></p>
+</section>
+
+<section id="install" class="wrap">
+  <h2>Install and run locally</h2>
+  <p>Requires <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, which provides
+    Python 3.12. Tested on WSL2 Ubuntu 24.04. No sudo or credentials needed.</p>
+<pre class="code"><code>git clone https://github.com/rajveer100704/livedesk-ai.git && cd livedesk-ai
+make sync-all        # core + dev tools + optional extras
+make setup-browser   # Playwright's Chromium (missing Linux libs unpacked locally, no sudo)
+make check           # ruff + format + mypy --strict + all 266 tests
+
+uv run livedesk demo --scenario interrupt                    # barge-in demo, synthetic GUI
+uv run livedesk demo --scenario search --surface browser     # real headless Chromium
+uv run livedesk ui --instruction "open my calendar"          # local web console (127.0.0.1)</code></pre>
+  <p>The demos use the mock model and synthetic audio. For an optional real-model run
+    (credentials required, not yet validated), see the
+    <a href="https://github.com/rajveer100704/livedesk-ai#real-model-credentials-required-not-run-in-this-project">README</a>.</p>
+</section>
+
+<section id="status" class="wrap">
+  <h2>What is validated, and how</h2>
+  <div class="table-wrap">
+  <table class="status">
+    <tbody>
+      <tr><th>Tested locally (deterministic)</th><td>The four loops, intent versions and barge-in, freshness validation and atomic admission, risk, approvals, e-stop, audit chain, metrics, UI server security, the sequential baseline</td></tr>
+      <tr><th>Tested in real Chromium</th><td>Capture, DOM hit-test, network sandbox, search flow, stale click under a modal, dangerous-click denial, bounded shutdown, the 30-pair benchmark</td></tr>
+      <tr><th>Mock model only</th><td>All end-to-end runs, demos and benchmarks. The Claude adapter is tested only against a mocked HTTP transport</td></tr>
+      <tr><th>Synthetic audio only</th><td>VAD → STT → intent with scripted waveforms and a scripted STT</td></tr>
+      <tr><th>In code, never run</th><td>Real Claude calls; microphone capture. No real STT or TTS engine is integrated</td></tr>
+      <tr><th>Not supported, by design</th><td>Desktop or OS control; shell, file or code tools; navigation outside the sandbox</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Hosting the agent would need per-user isolated browser sandboxes, browser-side audio
+    streamed to a real STT service, authenticated sessions and a validated real-model integration.
+    None of these exists yet, so LiveDesk runs locally only.</p>
+</section>
+
+<section id="docs" class="wrap">
+  <h2>Documentation</h2>
+  <div class="cards three links">
+    <a class="card" href="https://github.com/rajveer100704/livedesk-ai#readme"><h3>README</h3><p>Overview, configuration, testing, limitations</p></a>
+    <a class="card" href="https://github.com/rajveer100704/livedesk-ai/blob/main/docs/ARCHITECTURE.md"><h3>Architecture</h3><p>Design as built and the invariant tests</p></a>
+    <a class="card" href="https://github.com/rajveer100704/livedesk-ai/blob/main/docs/DECISIONS.md"><h3>Decisions</h3><p>32 decision records and trade-offs</p></a>
+    <a class="card" href="https://github.com/rajveer100704/livedesk-ai/blob/main/docs/PERFORMANCE.md"><h3>Performance</h3><p>Profiling and measurement-driven fixes</p></a>
+    <a class="card" href="https://github.com/rajveer100704/livedesk-ai/blob/main/PROJECT_STATUS.md"><h3>Project status</h3><p>Defect log, test evidence, open items</p></a>
+    <a class="card" href="https://github.com/rajveer100704/livedesk-ai/blob/main/docs/SPECIFICATION.md"><h3>Specification</h3><p>The original project brief</p></a>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>LiveDesk AI · Copyright 2026 Rajveer Singh Saggu ·
+      Licensed under the <a href="https://github.com/rajveer100704/livedesk-ai/blob/main/LICENSE">Apache License 2.0</a> ·
+      <a href="https://github.com/rajveer100704/livedesk-ai">Source on GitHub</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,104 @@
+:root {
+  --bg: #fbfbfa;
+  --fg: #1c1d21;
+  --muted: #5b5f6a;
+  --line: #e3e4e8;
+  --card: #ffffff;
+  --accent: #2f5bd3;
+  --accent-ink: #ffffff;
+  --hero-bg: #12151d;
+  --hero-fg: #eef0f5;
+  --hero-muted: #a9b0c2;
+  --warn-bg: #fff7e6;
+  --warn-line: #f0d59a;
+  --code-bg: #f1f2f5;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111318;
+    --fg: #e6e8ee;
+    --muted: #a0a6b4;
+    --line: #2a2e38;
+    --card: #181b22;
+    --accent: #7c9cff;
+    --accent-ink: #0d1020;
+    --hero-bg: #0b0d12;
+    --warn-bg: #2a2416;
+    --warn-line: #5c4a20;
+    --code-bg: #1d2029;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+a { color: var(--accent); }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+
+.hero { background: var(--hero-bg); color: var(--hero-fg); padding: 64px 0 48px; }
+.hero h1 { font-size: clamp(2.2rem, 6vw, 3.4rem); margin: 0.1em 0 0.2em; letter-spacing: -0.02em; }
+.eyebrow { color: var(--hero-muted); font-size: 0.85rem; letter-spacing: 0.06em; text-transform: uppercase; margin: 0; }
+.lede { font-size: 1.2rem; max-width: 760px; margin: 0 0 1.2em; }
+.note { color: var(--hero-muted); font-size: 0.95rem; max-width: 760px; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 1.2em; }
+.btn {
+  display: inline-block; padding: 10px 16px; border-radius: 8px; text-decoration: none;
+  border: 1px solid #3a4152; color: var(--hero-fg); font-weight: 600;
+}
+.btn.primary { background: #4b74ff; border-color: #4b74ff; color: #fff; }
+.btn:hover { filter: brightness(1.12); }
+
+.toc { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.toc .wrap { display: flex; gap: 18px; overflow-x: auto; white-space: nowrap; padding-top: 10px; padding-bottom: 10px; }
+.toc a { color: var(--muted); text-decoration: none; font-size: 0.92rem; }
+.toc a:hover { color: var(--fg); }
+
+main section { padding: 44px 20px 8px; scroll-margin-top: 48px; }
+h2 { font-size: 1.6rem; margin: 0 0 0.6em; letter-spacing: -0.01em; }
+h3 { font-size: 1.05rem; margin: 0 0 0.4em; }
+
+.cards { display: grid; gap: 14px; margin: 18px 0; }
+.cards.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cards.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.card p { margin: 0; color: var(--muted); }
+.links .card { text-decoration: none; color: var(--fg); transition: border-color 0.15s; }
+.links .card:hover { border-color: var(--accent); }
+.tag {
+  display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; margin-right: 6px;
+  border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 0.8em;
+}
+
+.diagram, .code {
+  background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px 16px; overflow-x: auto; line-height: 1.45;
+}
+.caveat { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: var(--radius); padding: 12px 16px; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); margin: 16px 0; }
+table { border-collapse: collapse; width: 100%; background: var(--card); font-size: 0.95rem; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+thead th { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+table.status th { width: 30%; font-weight: 600; }
+td b { color: var(--accent); }
+.facts li { margin-bottom: 0.5em; }
+
+footer { margin-top: 48px; border-top: 1px solid var(--line); padding: 20px 0 32px; color: var(--muted); font-size: 0.9rem; }
+
+@media (max-width: 760px) {
+  .cards.two, .cards.three { grid-template-columns: 1fr; }
+  .hero { padding: 44px 0 32px; }
+  .lede { font-size: 1.08rem; }
+  table.status th { width: auto; }
+  table.status tr { display: block; border-bottom: 1px solid var(--line); }
+  table.status th, table.status td { display: block; border: 0; }
+  table.status th { padding-bottom: 0; }
+}
